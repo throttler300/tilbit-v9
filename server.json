@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.throttler300/tilbit-v9",
+  "title": "Tilbit v9",
+  "description": "3D spatial truth (ITRF2020/ECEF) for AI agents: public layers, encrypted storage, revocable slices.",
+  "repository": {
+    "url": "https://github.com/throttler300/tilbit-v9",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "tilbit-v9",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--sandbox",
+          "description": "Create and seed the local tilbit_v9_sandbox PostgreSQL 17 + PostGIS database on start"
+        }
+      ]
+    }
+  ]
+}

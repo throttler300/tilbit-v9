@@ -1,0 +1,140 @@
+# Tilbit v9 — MCP Server + Python SDK for 3D Spatial Truth
+
+Tilbit gives AI agents and developers accurate, queryable **3D physical truth** about real places — elevation, obstacles, airspace, soils, floodplains, parcels, roads and utilities — addressed in open **ITRF2020 / ECEF (X, Y, Z)** coordinates instead of flat map tiles. It runs locally as a **Model Context Protocol (MCP)** server over stdio, plus a minimal **Python SDK**, backed by a local PostgreSQL 17 + PostGIS database.
+
+Private job data stays encrypted at rest (**TB9S** chunked AES-256-GCM). Access grants are enforced by the **DatasetKeyGate** key broker, so `revoke_access` fails closed immediately. A **One-Toggle Exhaust** option strips names, contact details and business metadata and publishes only pure physical facts to the public (`vis=pub`) layers.
+
+> Status: Phase 1 public preview (`0.1.0`). Local, single-node, self-hosted. No hosted cloud endpoint is required or provided.
+
+## What you get
+
+| MCP tool | Purpose |
+|---|---|
+| `query_spatial_truth` | Query public 3D layers in a bounding box; optionally lazy-hydrate USGS 3DEP LiDAR into ECEF 3D Parquet |
+| `ingest_spatial_file` | Encrypt a proprietary job into `vis=enc`; optionally publish PII-stripped `Class A` physical truth |
+| `share_3d_slice` | Issue a spatially scoped, time-bounded, revocable read grant (`tilbit://slice/<opaque_grant_id>`) |
+| `revoke_access` | Revoke a grant immediately (fail-closed via `DatasetKeyGate`) |
+| `get_credit_status` | Read Give-to-Get query usage, caps and earned credits |
+| `get_coverage_bounties` | List privacy-preserving (`TILE_ONLY`) unmet-demand coverage signals |
+| `publish_exhaust` | One-Toggle Exhaust: encrypt job privately and emit PII-stripped public physical truth |
+
+Pre-loaded public layers (Iowa sandbox fixtures, plus optional **live** US federal feeds — FAA airspace, USDA SSURGO soils, FEMA flood zones, USGS elevation / 3DEP):
+
+1. `faa_airspace_obstacles` (advisory only)
+2. `usda_ssurgo_soils`
+3. `fema_floodplains` (advisory only)
+4. `public_parcels`
+5. `public_roads_utilities` (advisory only)
+6. `coarse_elevation_ned`
+
+Heavy USGS 3DEP LiDAR is lazy-hydrated on first query and cached.
+
+## Requirements
+
+- Python **3.12+**
+- **PostgreSQL 17 with PostGIS 3**, reachable by the local OS user (peer/trust auth or `PG*` environment variables). On Debian/Ubuntu: `sudo apt-get install postgresql-17 postgresql-17-postgis-3`.
+
+## 1-command local install
+
+```bash
+git clone https://github.com/throttler300/tilbit-v9.git && cd tilbit-v9 && python3 -m venv .venv && .venv/bin/pip install -e .
+```
+
+Start the MCP server (creates and seeds the local `tilbit_v9_sandbox` database, then speaks MCP JSON-RPC over stdio):
+
+```bash
+.venv/bin/python -m tilbit_v9.mcp_server --sandbox
+```
+
+Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omit `--sandbox` (optionally pass `--dbname NAME`) to attach to an existing, already-migrated database without dropping it.
+
+## MCP client config (Claude Desktop / Cursor)
+
+Use an absolute path to the cloned repo's virtualenv Python. Ready-made files are in `templates/`.
+
+**Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "tilbit-v9": {
+      "command": "/absolute/path/to/tilbit-v9/.venv/bin/python",
+      "args": ["-m", "tilbit_v9.mcp_server", "--sandbox"],
+      "env": {
+        "PROJ_NETWORK": "OFF",
+        "TILBIT_PUBLIC_FEED_MODE": "live"
+      }
+    }
+  }
+}
+```
+
+## 4-call Python SDK quickstart
+
+See `templates/python_agent_quickstart.py` for a runnable end-to-end version.
+
+```python
+from uuid import uuid4
+from tilbit_v9.sdk import TilbitClient
+from tilbit_v9.tier1.db import apply_migrations, connect, recreate_database
+
+recreate_database("tilbit_v9_quickstart")
+conn = connect("tilbit_v9_quickstart", autocommit=True)
+apply_migrations(conn)
+client = TilbitClient(conn)
+client.init_sandbox()
+
+owner_id, grantee_id, dataset_id = str(uuid4()), str(uuid4()), str(uuid4())
+# (create the accounts/dataset rows first — see templates/python_agent_quickstart.py)
+
+# 1. Query public 3D spatial truth (+ lazy-hydrate USGS 3DEP LiDAR on demand)
+truth = client.query_spatial_truth(bbox=(-92.82, 42.88, -92.78, 42.91),
+                                   account_id=owner_id, view="drone_hazards",
+                                   lazy_hydrate_lidar=True)
+
+# 2. Ingest a proprietary job -> encrypted vis=enc; One-Toggle Exhaust publishes PII-stripped Class A truth
+ingested = client.ingest_spatial_file(
+    dataset_id=dataset_id, owner_account_id=owner_id,
+    job_payload={"feature_type": "guy_wire", "lon_deg": -92.8005, "lat_deg": 42.8931,
+                 "h_ellip_m": 308.4, "height_agl_m": 44.0,
+                 "owner_name": "Redacted Farm LLC"},   # stripped before vis=pub
+    publish_physical_exhaust=True)
+
+# 3. Share an exact 3D slice with a partner
+grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id,
+                             bbox=(-92.82, 42.88, -92.78, 42.91), ttl_sec=3600)
+
+# 4. Revoke access instantly (fail-closed)
+client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"])
+```
+
+## Optional: offline vertical-datum grids (PROJ 9.4.1)
+
+For offline `NAVD88 -> ITRF2020` height transforms, download and SHA-256 verify the official NOAA/NGS and NGA geoid grids (about 97 MB, not committed):
+
+```bash
+.venv/bin/python scripts/fetch_proj_geoids.py && .venv/bin/python scripts/verify_proj_geoids.py
+```
+
+`docker/Dockerfile.proj941` builds a pinned PROJ 9.4.1 image that bundles these grids.
+
+## Tests
+
+```bash
+.venv/bin/pip install -e ".[test]" && .venv/bin/python -m pytest -v
+```
+
+Some tests query live US federal endpoints and need internet access. The offline geoid test needs the grids from the step above.
+
+## Repository layout
+
+- `src/tilbit_v9/mcp_server.py` — stdio MCP server
+- `src/tilbit_v9/sdk.py` — minimal Python SDK (`TilbitClient`)
+- `src/tilbit_v9/tier1/`, `src/tilbit_v9/tier2/` — kernel and structural runtime
+- `migrations/` — SQL migrations applied automatically by `--sandbox`
+- `templates/` — Claude Desktop, Cursor and Python agent starters
+- `server.json` — MCP Registry metadata
+
+## License
+
+No license file is included yet. Until a license is added, all rights are reserved by the copyright holder; please open an issue before redistributing.

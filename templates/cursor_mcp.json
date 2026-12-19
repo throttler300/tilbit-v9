@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tilbit-v9": {
+      "command": "python3",
+      "args": ["-m", "tilbit_v9.mcp_server", "--sandbox"],
+      "env": {
+        "PROJ_NETWORK": "OFF",
+        "TILBIT_PUBLIC_FEED_MODE": "live"
+      }
+    }
+  }
+}

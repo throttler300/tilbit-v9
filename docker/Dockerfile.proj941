@@ -1,0 +1,66 @@
+# Tilbit v9 Compute Image — Pinned PROJ 9.4.1 + Offline NOAA/NGS & NGA Geoid Grids
+# Ready for Fly.io Phase 1 compute deployment (Gate 1). Zero network grid fetches at runtime.
+
+FROM python:3.12-slim-bookworm AS builder
+
+ARG PROJ_VERSION=9.4.1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake pkg-config curl ca-certificates \
+    libsqlite3-dev sqlite3 libtiff-dev libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build exact pinned PROJ 9.4.1 from official OSGeo release tarball
+WORKDIR /tmp/proj-build
+RUN curl -fsSL "https://download.osgeo.org/proj/proj-${PROJ_VERSION}.tar.gz" -o proj.tar.gz \
+    && tar -xzf proj.tar.gz \
+    && cmake -S "proj-${PROJ_VERSION}" -B build \
+       -DCMAKE_BUILD_TYPE=Release \
+       -DCMAKE_INSTALL_PREFIX=/usr/local \
+       -DBUILD_TESTING=OFF \
+       -DENABLE_TIFF=ON \
+       -DENABLE_CURL=OFF \
+    && cmake --build build -j"$(nproc)" \
+    && cmake --install build \
+    && ldconfig
+
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PROJ_NETWORK=OFF \
+    PROJ_DATA=/opt/tilbit/proj_grids:/usr/local/share/proj \
+    PROJ_LIB=/opt/tilbit/proj_grids:/usr/local/share/proj \
+    PROJ_DIR=/usr/local
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libsqlite3-0 libtiff6 libpq5 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/local/lib/libproj* /usr/local/lib/
+COPY --from=builder /usr/local/include/proj* /usr/local/include/
+COPY --from=builder /usr/local/share/proj /usr/local/share/proj
+COPY --from=builder /usr/local/bin/proj* /usr/local/bin/
+RUN ldconfig
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+COPY migrations ./migrations
+COPY scripts ./scripts
+COPY proj_grids/SHA256SUMS.txt /opt/tilbit/proj_grids/SHA256SUMS.txt
+
+# Build pyproj against pinned PROJ 9.4.1 and install Tilbit v9
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir --no-binary pyproj "pyproj>=3.6.1,<3.8" \
+    && pip install --no-cache-dir -e .
+
+# Fetch & SHA-256 verify exact offline NOAA/NGS & NGA geoid GeoTIFF grids at build time
+RUN python3 /app/scripts/fetch_proj_geoids.py --dest /opt/tilbit/proj_grids \
+    && python3 /app/scripts/verify_proj_geoids.py --grid-dir /opt/tilbit/proj_grids
+
+# Verify pinned PROJ 9.4.1 & offline mode
+RUN python3 -c "import pyproj; assert pyproj.proj_version_str == '9.4.1', pyproj.proj_version_str; assert not pyproj.network.is_network_enabled()"
+
+EXPOSE 8080
+CMD ["python3", "-m", "tilbit_v9.mcp_server", "--sandbox"]

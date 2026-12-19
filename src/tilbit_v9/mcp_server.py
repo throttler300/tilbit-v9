@@ -1,0 +1,304 @@
+"""Public Tilbit v9 MCP Server (Phase 1 Lean Launch — Zero External Deps).
+
+Run locally in 1 command (stdio JSON-RPC 2.0 MCP transport):
+  python3 -m tilbit_v9.mcp_server --sandbox
+
+Exposes typed, guardrailed 3D spatial tools to any external AI agent:
+  - query_spatial_truth
+  - ingest_spatial_file
+  - share_3d_slice
+  - revoke_access
+  - get_credit_status
+  - publish_exhaust
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import Any
+
+from tilbit_v9.sdk import TilbitClient
+from tilbit_v9.tier2.growth_expansion import QuotaExpansionGateError
+from tilbit_v9.tier1.db import apply_migrations, connect, recreate_database
+
+
+MCP_PROTOCOL_VERSION = "2024-11-05"
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "query_spatial_truth",
+        "description": (
+            "Query Tilbit v9 vis=pub 3D physical truth layers (FAA airspace/obstacles, "
+            "SSURGO soils, FEMA floodplains, public parcels, roads/utilities, coarse elevation) "
+            "with optional on-demand lazy-hydration of USGS 3DEP LiDAR into ITRF2020 ECEF Parquet."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bbox": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "description": "[west_lon, south_lat, east_lon, north_lat] in WGS84/ITRF2020 degrees",
+                },
+                "account_id": {"type": "string"},
+                "layers": {"type": "array", "items": {"type": "string"}},
+                "view": {"type": "string", "enum": ["drone_hazards", "as_applied_audit", "elevation_profile"]},
+                "lazy_hydrate_lidar": {"type": "boolean", "default": False},
+                "paid_query_micro_usd": {"type": "integer", "default": 0},
+                "contributor_account_id": {"type": "string"},
+            },
+            "required": ["bbox", "account_id"],
+        },
+    },
+    {
+        "name": "ingest_spatial_file",
+        "description": (
+            "Encrypt proprietary spatial job data into vis=enc (TB9S AES-256-GCM + DatasetKeyGate). "
+            "When publish_physical_exhaust=true, deterministically strips all PII/business metadata "
+            "and publishes pure Class A physical truth to vis=pub, earning Give-to-Get credits."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "dataset_id": {"type": "string"},
+                "owner_account_id": {"type": "string"},
+                "job_payload": {"type": "object"},
+                "publish_physical_exhaust": {"type": "boolean", "default": True},
+                "producer_pubkey_id": {"type": "string", "default": "pk-opaque-mcp"},
+                "target_layer_id": {"type": "string", "default": "faa_airspace_obstacles"},
+            },
+            "required": ["dataset_id", "owner_account_id", "job_payload"],
+        },
+    },
+    {
+        "name": "share_3d_slice",
+        "description": "Issue a spatially-scoped, time-bounded DatasetKeyGate grant for an encrypted 3D slice.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "dataset_id": {"type": "string"},
+                "grantee_account_id": {"type": "string"},
+                "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+                "allowed_classes": {"type": "array", "items": {"type": "string"}},
+                "ttl_sec": {"type": "integer", "default": 3600},
+            },
+            "required": ["dataset_id", "grantee_account_id"],
+        },
+    },
+    {
+        "name": "revoke_access",
+        "description": "Immediately revoke a scoped grant in WORM + DatasetKeyGate (fail-closed <= 5 s).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "dataset_id": {"type": "string"},
+                "grant_id": {"type": "string"},
+            },
+            "required": ["dataset_id", "grant_id"],
+        },
+    },
+    {
+        "name": "get_credit_status",
+        "description": "Read an account's Give-to-Get public query usage, cap, earned vis=enc storage, and rate-limit tier.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "account_id": {"type": "string"},
+            },
+            "required": ["account_id"],
+        },
+    },
+    {
+        "name": "get_coverage_bounties",
+        "description": (
+            "List privacy-preserving TILE_ONLY unmet-demand coverage bounties and bounded "
+            "Contributor Royalty multipliers (1.0x-3.0x, floored at >=40% platform margin)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "requested_layer": {"type": "string"},
+                "min_demand": {"type": "integer", "default": 1},
+                "limit": {"type": "integer", "default": 25},
+            },
+        },
+    },
+    {
+        "name": "publish_exhaust",
+        "description": "One-Toggle Exhaust: encrypt job in vis=enc and emit PII-stripped Class A physical truth to vis=pub.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "dataset_id": {"type": "string"},
+                "owner_account_id": {"type": "string"},
+                "job_payload": {"type": "object"},
+                "producer_pubkey_id": {"type": "string", "default": "pk-opaque-mcp"},
+                "target_layer_id": {"type": "string", "default": "faa_airspace_obstacles"},
+            },
+            "required": ["dataset_id", "owner_account_id", "job_payload"],
+        },
+    },
+]
+
+
+class TilbitMCPServer:
+    """In-process and stdio JSON-RPC 2.0 MCP server backed by TilbitClient."""
+
+    def __init__(self, client: TilbitClient) -> None:
+        self.client = client
+
+    def handle_jsonrpc(self, request: dict[str, Any]) -> dict[str, Any]:
+        req_id = request.get("id")
+        method = request.get("method", "")
+        params = request.get("params") or {}
+
+        try:
+            if method == "initialize":
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "protocolVersion": MCP_PROTOCOL_VERSION,
+                        "serverInfo": {"name": "tilbit-v9-mcp", "version": "0.1.0-phase1"},
+                        "capabilities": {"tools": {}},
+                    },
+                }
+
+            if method == "tools/list":
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {"tools": TOOL_DEFINITIONS},
+                }
+
+            if method == "tools/call":
+                tool_name = params.get("name")
+                args = params.get("arguments") or {}
+                payload = self._dispatch_tool(tool_name, args)
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}],
+                        "structuredContent": payload,
+                        "isError": False,
+                    },
+                }
+
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Unknown MCP method: {method}"},
+            }
+        except QuotaExpansionGateError as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {
+                    "code": -32000,
+                    "message": str(exc),
+                    "data": exc.to_payload(),
+                },
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32000, "message": str(exc)},
+            }
+
+    def _dispatch_tool(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if tool_name == "query_spatial_truth":
+            bbox = tuple(float(v) for v in args["bbox"])
+            return self.client.query_spatial_truth(
+                bbox=bbox,  # type: ignore[arg-type]
+                account_id=args["account_id"],
+                layers=args.get("layers"),
+                view=args.get("view"),
+                lazy_hydrate_lidar=bool(args.get("lazy_hydrate_lidar", False)),
+                paid_query_micro_usd=int(args.get("paid_query_micro_usd", 0)),
+                contributor_account_id=args.get("contributor_account_id"),
+            )
+        if tool_name == "ingest_spatial_file":
+            return self.client.ingest_spatial_file(
+                dataset_id=args["dataset_id"],
+                owner_account_id=args["owner_account_id"],
+                job_payload=args["job_payload"],
+                publish_physical_exhaust=bool(args.get("publish_physical_exhaust", True)),
+                producer_pubkey_id=str(args.get("producer_pubkey_id", "pk-opaque-mcp")),
+                target_layer_id=str(args.get("target_layer_id", "faa_airspace_obstacles")),
+            )
+        if tool_name == "share_3d_slice":
+            bbox_raw = args.get("bbox", [-92.85, 42.85, -92.75, 42.95])
+            bbox = tuple(float(v) for v in bbox_raw)
+            return self.client.share_3d_slice(
+                dataset_id=args["dataset_id"],
+                grantee_account_id=args["grantee_account_id"],
+                bbox=bbox,  # type: ignore[arg-type]
+                allowed_classes=args.get("allowed_classes") or ["A"],
+                ttl_sec=int(args.get("ttl_sec", 3600)),
+            )
+        if tool_name == "revoke_access":
+            return self.client.revoke_access(
+                dataset_id=args["dataset_id"],
+                grant_id=args["grant_id"],
+            )
+        if tool_name == "get_credit_status":
+            return self.client.get_credit_status(account_id=args["account_id"])
+        if tool_name == "get_coverage_bounties":
+            return {
+                "bounties": self.client.get_coverage_bounties(
+                    requested_layer=args.get("requested_layer"),
+                    min_demand=int(args.get("min_demand", 1)),
+                    limit=int(args.get("limit", 25)),
+                )
+            }
+        if tool_name == "publish_exhaust":
+            return self.client.publish_exhaust(
+                dataset_id=args["dataset_id"],
+                owner_account_id=args["owner_account_id"],
+                job_payload=args["job_payload"],
+                producer_pubkey_id=str(args.get("producer_pubkey_id", "pk-opaque-mcp")),
+                target_layer_id=str(args.get("target_layer_id", "faa_airspace_obstacles")),
+            )
+        raise ValueError(f"Unknown Tilbit MCP tool: {tool_name}")
+
+    def serve_stdio(self) -> None:
+        """Read newline-delimited JSON-RPC 2.0 requests from stdin and emit responses to stdout."""
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            req = json.loads(line)
+            resp = self.handle_jsonrpc(req)
+            sys.stdout.write(json.dumps(resp, separators=(",", ":")) + "\n")
+            sys.stdout.flush()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Tilbit v9 Public MCP Server (Phase 1)")
+    parser.add_argument("--sandbox", action="store_true", help="Initialize local Iowa vis=pub sandbox database")
+    parser.add_argument("--dbname", default="tilbit_v9_sandbox", help="PostgreSQL 17 database name")
+    args = parser.parse_args(argv)
+
+    if args.sandbox:
+        recreate_database(args.dbname)
+        conn = connect(args.dbname, autocommit=True)
+        apply_migrations(conn)
+        client = TilbitClient(conn)
+        client.init_sandbox()
+    else:
+        conn = connect(args.dbname, autocommit=True)
+        client = TilbitClient(conn)
+
+    server = TilbitMCPServer(client)
+    server.serve_stdio()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
