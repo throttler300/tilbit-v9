@@ -32,7 +32,8 @@ Heavy USGS 3DEP LiDAR is lazy-hydrated on first query and cached.
 ## Requirements
 
 - Python **3.12+**
-- **PostgreSQL 17 with PostGIS 3**, reachable by the local OS user (peer/trust auth or `PG*` environment variables). On Debian/Ubuntu: `sudo apt-get install postgresql-17 postgresql-17-postgis-3`.
+- **Optional for public queries:** an AI agent can start the MCP server and call `query_spatial_truth` on the 6 public sandbox layers **without installing PostgreSQL**. If PostgreSQL 17 is not installed or not reachable, the server automatically starts a no-database public read fallback.
+- **PostgreSQL 17 with PostGIS 3** is still required for private ingest and encryption, sharing and revocation, credits, bounties, exhaust publishing, and LiDAR lazy-hydration. It must be reachable by the local OS user (peer/trust auth or `PG*` environment variables). On Debian/Ubuntu: `sudo apt-get install postgresql-17 postgresql-17-postgis-3`.
 
 ## 1-command local install
 
@@ -47,6 +48,8 @@ Start the MCP server (creates and seeds the local `tilbit_v9_sandbox` database, 
 ```
 
 Call `query_spatial_truth` with just a `bbox` (optionally any `account_id`, UUID or plain label). A brand-new account is created automatically on its first public query as a free-tier account inside the free public query cap; it gets no private storage or paid quota until it contributes verified data.
+
+**No PostgreSQL installed?** Run the same command. If PostgreSQL is not reachable, the server prints a notice to stderr and serves `query_spatial_truth` from the same deterministic public Iowa sandbox fixtures, normalized to the same ITRF2020 ECEF coordinates and 114-bit Morton keys as the seeded database. In that fallback, `ingest_spatial_file`, `share_3d_slice`, `revoke_access`, `publish_exhaust`, `get_credit_status`, `get_coverage_bounties`, and `query_spatial_truth` with `lazy_hydrate_lidar=true` fail closed with a `DATABASE_REQUIRED` error saying the full local PostgreSQL 17 + PostGIS database is required. Fallback results carry `"backend": "no_database_public_fallback"`, and fallback query counts are kept in memory for that process only. When PostgreSQL is reachable, behavior is unchanged. If PostgreSQL is reachable but the requested database does not exist, the server still reports that error instead of falling back.
 
 Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omit `--sandbox` (optionally pass `--dbname NAME`) to attach to an existing, already-migrated database without dropping it.
 

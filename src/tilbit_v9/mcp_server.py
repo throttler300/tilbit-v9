@@ -22,6 +22,9 @@ from typing import Any
 from tilbit_v9.sdk import TilbitClient
 from tilbit_v9.tier2.growth_expansion import QuotaExpansionGateError
 from tilbit_v9.tier1.db import apply_migrations, connect, recreate_database
+from tilbit_v9.no_db_public import NoDatabasePublicClient
+
+import psycopg
 
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -295,22 +298,61 @@ class TilbitMCPServer:
             sys.stdout.flush()
 
 
+_UNREACHABLE_MARKERS = (
+    "connection refused",
+    "could not connect",
+    "no such file or directory",
+    "timeout expired",
+    "could not translate host",
+    "name or service not known",
+    "is the server running",
+)
+
+
+def _postgres_unreachable(exc: BaseException) -> bool:
+    """True only when PostgreSQL itself cannot be reached (not installed / not running).
+
+    A reachable server that rejects the connection for another reason (missing database,
+    bad password, ...) keeps the existing PostgreSQL error behaviour.
+    """
+    msg = str(exc).lower()
+    return any(m in msg for m in _UNREACHABLE_MARKERS)
+
+
+def build_client(dbname: str, *, sandbox: bool) -> Any:
+    """Open the PostgreSQL-backed client, or fall back to the no-database public reader.
+
+    The PostgreSQL path is unchanged whenever PostgreSQL is reachable.
+    """
+    try:
+        if sandbox:
+            recreate_database(dbname)
+            conn = connect(dbname, autocommit=True, connect_timeout=5)
+            apply_migrations(conn)
+            client = TilbitClient(conn)
+            client.init_sandbox()
+            return client
+        conn = connect(dbname, autocommit=True, connect_timeout=5)
+        return TilbitClient(conn)
+    except psycopg.OperationalError as exc:
+        if not _postgres_unreachable(exc):
+            raise
+        sys.stderr.write(
+            "tilbit-v9: PostgreSQL not reachable; starting no-database public read fallback "
+            "(query_spatial_truth over public sandbox layers only; ingest/share/revoke and "
+            "other stateful tools fail closed until PostgreSQL 17 + PostGIS is available).\n"
+        )
+        sys.stderr.flush()
+        return NoDatabasePublicClient()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tilbit v9 Public MCP Server (Phase 1)")
     parser.add_argument("--sandbox", action="store_true", help="Initialize local Iowa vis=pub sandbox database")
     parser.add_argument("--dbname", default="tilbit_v9_sandbox", help="PostgreSQL 17 database name")
     args = parser.parse_args(argv)
 
-    if args.sandbox:
-        recreate_database(args.dbname)
-        conn = connect(args.dbname, autocommit=True)
-        apply_migrations(conn)
-        client = TilbitClient(conn)
-        client.init_sandbox()
-    else:
-        conn = connect(args.dbname, autocommit=True)
-        client = TilbitClient(conn)
-
+    client = build_client(args.dbname, sandbox=args.sandbox)
     server = TilbitMCPServer(client)
     server.serve_stdio()
     return 0
