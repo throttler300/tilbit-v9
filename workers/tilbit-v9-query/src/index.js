@@ -56,7 +56,142 @@ function corner(lon, lat) {
   return { lon_deg: lon, lat_deg: lat, h_ellip_m: 0, x_ecef_m: r4(p[0]), y_ecef_m: r4(p[1]), z_ecef_m: r4(p[2]) };
 }
 
-async function area(west, south, east, north) {
+
+async function gunzipBytes(buf) {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function assetBytes(env, name) {
+  const res = await env.ASSETS.fetch(new URL("https://assets.local/" + name));
+  if (!res.ok) throw new Error("asset " + name + " HTTP " + res.status);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function assetJson(env, name) {
+  const bytes = await assetBytes(env, name);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function inBox(lon, lat, west, south, east, north) {
+  return west <= lon && lon <= east && south <= lat && lat <= north;
+}
+
+async function openLayers(env, west, south, east, north) {
+  const sources = await assetJson(env, "ingested-sources.json");
+  const byFile = {};
+  for (const item of sources.datasets || []) byFile[item.file] = item;
+  const out = {};
+  const pointSets = [
+    ["natural_earth_places", "natural-earth-places.json", "public/natural-earth-places.json"],
+    ["natural_earth_ports", "natural-earth-ports.json", "public/natural-earth-ports.json"],
+    ["natural_earth_airports", "natural-earth-airports.json", "public/natural-earth-airports.json"],
+    ["ourairports_large_airports", "ourairports-large-airports.json", "public/ourairports-large-airports.json"],
+  ];
+  for (const [layer, name, rel] of pointSets) {
+    const doc = await assetJson(env, name);
+    const meta = byFile[rel] || {};
+    const records = [];
+    for (const rec of doc.records || []) {
+      const lon = Number(rec.lon_deg);
+      const lat = Number(rec.lat_deg);
+      if (!inBox(lon, lat, west, south, east, north)) continue;
+      records.push({
+        ...rec,
+        source_file: meta.source_file || doc.source_file || rel,
+        license: meta.license || doc.license,
+        source_repo: meta.source_repo || doc.source_repo,
+      });
+    }
+    out[layer] = {
+      records,
+      source_file: meta.source_file || doc.source_file || rel,
+      license: meta.license || doc.license,
+      copied_file: rel,
+    };
+  }
+
+  const dofBytes = await gunzipBytes(await assetBytes(env, "faa-dof-obstacles.json.gz"));
+  const dof = JSON.parse(new TextDecoder().decode(dofBytes));
+  const dofMeta = byFile["public/faa-dof-obstacles.json.gz"] || {};
+  const obstacles = [];
+  for (const rec of dof.records || []) {
+    const lon = Number(rec.lon_deg);
+    const lat = Number(rec.lat_deg);
+    if (!inBox(lon, lat, west, south, east, north)) continue;
+    const h = Number(rec.amsl_ft) * 0.3048;
+    const p = ecef(lon, lat, h);
+    obstacles.push({
+      ...rec,
+      h_msl_m: r4(h),
+      height_note: "FAA AMSL height in feet, converted to meters. Not geoid-corrected to ellipsoidal height.",
+      crs: "ITRF2020",
+      x_ecef_m: r4(p[0]),
+      y_ecef_m: r4(p[1]),
+      z_ecef_m: r4(p[2]),
+      advisory_only: true,
+      source_file: dofMeta.source_file || "public/faa-dof-obstacles.json.gz",
+      license: dofMeta.license || "public domain",
+      source_repo: dofMeta.source_repo,
+    });
+  }
+  out.faa_digital_obstacle_file = {
+    records: obstacles,
+    source_file: dofMeta.source_file || "public/faa-dof-obstacles.json.gz",
+    license: dofMeta.license || "public domain",
+    copied_file: "public/faa-dof-obstacles.json.gz",
+    advisory_only: true,
+  };
+
+  const roadBytes = await gunzipBytes(await assetBytes(env, "census-tiger-primary-roads.bin.gz"));
+  const roadMeta = byFile["public/census-tiger-primary-roads.bin.gz"] || {};
+  const view = new DataView(roadBytes.buffer, roadBytes.byteOffset, roadBytes.byteLength);
+  const count = view.getUint32(0, true);
+  let pos = 4;
+  const roads = [];
+  const dec = new TextDecoder();
+  for (let i = 0; i < count; i++) {
+    const lidLen = view.getUint16(pos, true); pos += 2;
+    const linearid = dec.decode(roadBytes.subarray(pos, pos + lidLen)); pos += lidLen;
+    const nameLen = view.getUint16(pos, true); pos += 2;
+    const name = dec.decode(roadBytes.subarray(pos, pos + nameLen)); pos += nameLen;
+    const rttyp = String.fromCharCode(roadBytes[pos]).trim(); pos += 1;
+    const mtfccLen = roadBytes[pos]; pos += 1;
+    const mtfcc = dec.decode(roadBytes.subarray(pos, pos + mtfccLen)); pos += mtfccLen;
+    const npoints = view.getUint32(pos, true); pos += 4;
+    let inside = false;
+    let firstLon = null, firstLat = null;
+    for (let k = 0; k < npoints; k++) {
+      const lon = view.getInt32(pos, true) / 1e5; pos += 4;
+      const lat = view.getInt32(pos, true) / 1e5; pos += 4;
+      if (k === 0) { firstLon = lon; firstLat = lat; }
+      if (inBox(lon, lat, west, south, east, north)) inside = true;
+    }
+    if (!inside) continue;
+    roads.push({
+      linearid,
+      name,
+      rttyp,
+      mtfcc,
+      lon_deg: firstLon,
+      lat_deg: firstLat,
+      vertex_count: npoints,
+      source_crs: "NAD83",
+      source_file: roadMeta.source_file || "public/census-tiger-primary-roads.bin.gz",
+      license: roadMeta.license,
+      source_repo: roadMeta.source_repo,
+    });
+  }
+  out.census_tiger_primary_roads = {
+    records: roads,
+    source_file: roadMeta.source_file || "public/census-tiger-primary-roads.bin.gz",
+    license: roadMeta.license,
+    copied_file: "public/census-tiger-primary-roads.bin.gz",
+  };
+  return out;
+}
+
+async function area(west, south, east, north, env) {
   const femaUrl = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=" +
     encodeURIComponent(`${west},${south},${east},${north}`) +
     "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID&returnGeometry=false&f=json";
@@ -115,6 +250,7 @@ async function area(west, south, east, north) {
       computed_utc: new Date().toISOString(),
       all_upstream_sources_ok: upstreamOk,
       area_corners_ecef_h0: { southwest: corner(west, south), southeast: corner(east, south), northeast: corner(east, north), northwest: corner(west, north) },
+      open_layers: env ? await openLayers(env, west, south, east, north) : null,
       layers: {
         coarse_elevation_ned: {
           source: "USGS Elevation Point Query Service",
@@ -152,7 +288,7 @@ const USAGE = {
 };
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "only GET is supported" }, 405);
     const p = url.searchParams;
@@ -164,7 +300,7 @@ export default {
     if (!(west < east && south < north)) return json({ error: "area must satisfy west < east and south < north" }, 400);
     if (west < -180 || east > 180 || south < -90 || north > 90) return json({ error: "area is outside longitude/latitude range" }, 400);
     if (east - west > 0.25 + 1e-12 || north - south > 0.25 + 1e-12) return json({ error: "area is larger than 0.25 degrees on a side; ask for a smaller bounding box" }, 400);
-    const res = await area(west, south, east, north);
+    const res = await area(west, south, east, north, env);
     return json(res.body, res.status);
   },
 };

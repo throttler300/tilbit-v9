@@ -15,6 +15,8 @@ credits, bounties, exhaust publishing, LiDAR hydration cache) fails closed with
 
 from __future__ import annotations
 
+import gzip
+import struct
 import json
 from pathlib import Path
 
@@ -49,6 +51,10 @@ _OPEN_DATASETS = (
     ("ourairports_large_airports", "public/ourairports-large-airports.json"),
 )
 
+_FAA_DOF_LAYER = "faa_digital_obstacle_file"
+_FAA_DOF_FILE = "public/faa-dof-obstacles.json.gz"
+_FEET_TO_METERS = 0.3048
+
 
 def _public_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "public"
@@ -80,7 +86,137 @@ def _open_layers_for_bbox(bbox: tuple[float, float, float, float]) -> dict[str, 
             "license": meta.get("license") or doc.get("license"),
             "copied_file": rel,
         }
+    _add_faa_obstacles(out, bbox, by_file)
+    _add_census_primary_roads(out, bbox, by_file)
     return out
+
+
+def _add_faa_obstacles(
+    out: dict[str, Any],
+    bbox: tuple[float, float, float, float],
+    by_file: dict[str, Any],
+) -> None:
+    """Add FAA Digital Obstacle File records inside bbox.
+
+    FAA source values are copied unchanged. ECEF coordinates are derived fields.
+    """
+    from tilbit_v9.tier1.geodesy import geodetic_to_ecef
+
+    bw, bs, be, bn = bbox
+    path = _public_dir() / "faa-dof-obstacles.json.gz"
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        doc = json.load(fh)
+    meta = by_file.get(_FAA_DOF_FILE, {})
+    records = []
+    for rec in doc.get("records", []):
+        lon = float(rec["lon_deg"])
+        lat = float(rec["lat_deg"])
+        if not (bw <= lon <= be and bs <= lat <= bn):
+            continue
+        item = dict(rec)
+        h_m = float(rec["amsl_ft"]) * _FEET_TO_METERS
+        x_m, y_m, z_m = geodetic_to_ecef(lon, lat, h_m)
+        item["h_msl_m"] = round(h_m, 4)
+        item["height_note"] = (
+            "FAA AMSL height in feet, converted to meters. "
+            "Not geoid-corrected to ellipsoidal height."
+        )
+        item["crs"] = "ITRF2020"
+        item["x_ecef_m"] = round(x_m, 4)
+        item["y_ecef_m"] = round(y_m, 4)
+        item["z_ecef_m"] = round(z_m, 4)
+        item["advisory_only"] = True
+        item["source_file"] = meta.get("source_file") or _FAA_DOF_FILE
+        item["license"] = meta.get("license") or "public domain"
+        item["source_repo"] = meta.get("source_repo")
+        records.append(item)
+    out[_FAA_DOF_LAYER] = {
+        "records": records,
+        "source_file": meta.get("source_file") or _FAA_DOF_FILE,
+        "license": meta.get("license") or "public domain",
+        "copied_file": _FAA_DOF_FILE,
+        "advisory_only": True,
+    }
+
+
+
+_CENSUS_ROADS_LAYER = "census_tiger_primary_roads"
+_CENSUS_ROADS_FILE = "public/census-tiger-primary-roads.bin.gz"
+
+
+def _add_census_primary_roads(
+    out: dict[str, Any],
+    bbox: tuple[float, float, float, float],
+    by_file: dict[str, Any],
+) -> None:
+    """Add Census TIGER/Line 2025 primary roads that meet the query box."""
+    bw, bs, be, bn = bbox
+    path = _public_dir() / "census-tiger-primary-roads.bin.gz"
+    raw = gzip.open(path, "rb").read()
+    meta = by_file.get(_CENSUS_ROADS_FILE, {})
+    count = struct.unpack_from("<I", raw, 0)[0]
+    pos = 4
+    records = []
+    for _ in range(count):
+        lid_len = struct.unpack_from("<H", raw, pos)[0]
+        pos += 2
+        linearid = raw[pos:pos + lid_len].decode("ascii")
+        pos += lid_len
+        name_len = struct.unpack_from("<H", raw, pos)[0]
+        pos += 2
+        name = raw[pos:pos + name_len].decode("utf-8")
+        pos += name_len
+        rttyp = raw[pos:pos + 1].decode("ascii").strip()
+        pos += 1
+        mtfcc_len = raw[pos]
+        pos += 1
+        mtfcc = raw[pos:pos + mtfcc_len].decode("ascii")
+        pos += mtfcc_len
+        npoints = struct.unpack_from("<I", raw, pos)[0]
+        pos += 4
+        coords = []
+        xmin = ymin = float("inf")
+        xmax = ymax = float("-inf")
+        inside = False
+        for _i in range(npoints):
+            lon_i, lat_i = struct.unpack_from("<ii", raw, pos)
+            pos += 8
+            lon = lon_i / 1e5
+            lat = lat_i / 1e5
+            coords.append([lon, lat])
+            if lon < xmin:
+                xmin = lon
+            if lon > xmax:
+                xmax = lon
+            if lat < ymin:
+                ymin = lat
+            if lat > ymax:
+                ymax = lat
+            if bw <= lon <= be and bs <= lat <= bn:
+                inside = True
+        if not inside:
+            continue
+        if xmax < bw or xmin > be or ymax < bs or ymin > bn:
+            continue
+        records.append({
+            "linearid": linearid,
+            "name": name,
+            "rttyp": rttyp,
+            "mtfcc": mtfcc,
+            "lon_deg": coords[0][0],
+            "lat_deg": coords[0][1],
+            "vertex_count": npoints,
+            "source_crs": "NAD83",
+            "source_file": meta.get("source_file") or _CENSUS_ROADS_FILE,
+            "license": meta.get("license"),
+            "source_repo": meta.get("source_repo"),
+        })
+    out[_CENSUS_ROADS_LAYER] = {
+        "records": records,
+        "source_file": meta.get("source_file") or _CENSUS_ROADS_FILE,
+        "license": meta.get("license"),
+        "copied_file": _CENSUS_ROADS_FILE,
+    }
 
 
 class NoDatabasePublicClient:

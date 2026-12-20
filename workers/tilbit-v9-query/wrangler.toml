@@ -3,3 +3,8 @@ main = "src/index.js"
 compatibility_date = "2025-12-01"
 account_id = "e6d30ceeb2554ddc0753718579833ebe"
 workers_dev = true
+
+[assets]
+directory = "./assets"
+binding = "ASSETS"
+run_worker_first = true

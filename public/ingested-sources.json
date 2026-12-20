@@ -1,71 +1,94 @@
 {
- "note": "Openly published spatial datasets copied into Tilbit by this project. None of these is an outside contributor upload into Tilbit.",
- "datasets": [
-  {
-   "file": "public/natural-earth-places.json",
-   "source_repo": "https://github.com/nvkelso/natural-earth-vector",
-   "license": "public domain",
-   "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
-   "record_count": 243,
-   "ingested_by": "this project"
-  },
-  {
-   "file": "public/natural-earth-ports.json",
-   "source_repo": "https://github.com/nvkelso/natural-earth-vector",
-   "source_file": "geojson/ne_10m_ports.geojson",
-   "license": "public domain",
-   "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
-   "record_count": 1081,
-   "ingested_by": "this project"
-  },
-  {
-   "file": "public/natural-earth-airports.json",
-   "source_repo": "https://github.com/nvkelso/natural-earth-vector",
-   "source_file": "geojson/ne_10m_airports.geojson",
-   "license": "public domain",
-   "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
-   "record_count": 893,
-   "ingested_by": "this project",
-   "omitted_fields": [
-    "iata_code",
-    "gps_code"
-   ]
-  },
-  {
-   "file": "public/ourairports-large-airports.json",
-   "source_repo": "https://github.com/davidmegginson/ourairports-data",
-   "source_file": "airports.csv",
-   "license": "Unlicense (public domain dedication)",
-   "license_url": "https://github.com/davidmegginson/ourairports-data/blob/main/LICENSE",
-   "record_count": 1169,
-   "ingested_by": "this project",
-   "license_caveat": "datasets/airport-codes flags IATA/ICAO code-list reuse terms as unclear. Those code fields are omitted. License relied on is the Unlicense in davidmegginson/ourairports-data."
-  }
- ],
- "found_not_ingested": [
-  {
-   "repo": "https://github.com/datasets/airport-codes",
-   "reason": "datapackage says IATA/ICAO code-list reuse terms are unclear"
-  },
-  {
-   "repo": "https://github.com/datasets/world-cities",
-   "reason": "coordinates were removed from the published table; country-name license noted as unclear in its attribution"
-  },
-  {
-   "repo": "https://github.com/datasets/geo-countries",
-   "reason": "Natural Earth country polygons, public domain via attribution, but polygon file is large and duplicates Natural Earth; not ingested this round"
-  },
-  {
-   "repo": "https://github.com/mledoze/countries",
-   "reason": "ODbL-1.0 share-alike; not ingested this round"
-  },
-  {
-   "repo": "https://github.com/johan/world.geo.json",
-   "reason": "Unlicense country polygons; not ingested this round"
-  },
-  {
-   "repo": "https://github.com/martynafford/natural-earth-geojson",
-   "reason": "CC0 Natural Earth mirror; not ingested separately because the source Natural Earth repo is already used"
-  }
- ]
+  "note": "Openly published spatial datasets copied into Tilbit by this project. None of these is an outside contributor upload into Tilbit.",
+  "datasets": [
+    {
+      "file": "public/natural-earth-places.json",
+      "source_repo": "https://github.com/nvkelso/natural-earth-vector",
+      "license": "public domain",
+      "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
+      "record_count": 243,
+      "ingested_by": "this project"
+    },
+    {
+      "file": "public/natural-earth-ports.json",
+      "source_repo": "https://github.com/nvkelso/natural-earth-vector",
+      "source_file": "geojson/ne_10m_ports.geojson",
+      "license": "public domain",
+      "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
+      "record_count": 1081,
+      "ingested_by": "this project"
+    },
+    {
+      "file": "public/natural-earth-airports.json",
+      "source_repo": "https://github.com/nvkelso/natural-earth-vector",
+      "source_file": "geojson/ne_10m_airports.geojson",
+      "license": "public domain",
+      "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
+      "record_count": 893,
+      "ingested_by": "this project",
+      "omitted_fields": [
+        "iata_code",
+        "gps_code"
+      ]
+    },
+    {
+      "file": "public/ourairports-large-airports.json",
+      "source_repo": "https://github.com/davidmegginson/ourairports-data",
+      "source_file": "airports.csv",
+      "license": "Unlicense (public domain dedication)",
+      "license_url": "https://github.com/davidmegginson/ourairports-data/blob/main/LICENSE",
+      "record_count": 1169,
+      "ingested_by": "this project",
+      "license_caveat": "datasets/airport-codes flags IATA/ICAO code-list reuse terms as unclear. Those code fields are omitted. License relied on is the Unlicense in davidmegginson/ourairports-data."
+    },
+    {
+      "file": "public/faa-dof-obstacles.json.gz",
+      "source_repo": "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/",
+      "source_file": "DOF.DAT from https://aeronav.faa.gov/Obst_Data/DOF_261122.zip",
+      "license": "public domain",
+      "license_url": "https://www.faa.gov/air_traffic/flight_info/aeronav/obst_data/doffaqs",
+      "license_note": "FAA FAQ: public domain, no restrictions on use, but the data may not be changed. Stored fields are the FAA values. ECEF coordinates are added only as derived fields.",
+      "record_count": 662254,
+      "currency_date": "11/22/26",
+      "ingested_by": "this project",
+      "height_note": "amsl_ft is the FAA above-mean-sea-level height in feet. ECEF uses that height converted to meters and is not geoid-corrected to ellipsoidal height."
+    },
+    {
+      "file": "public/census-tiger-primary-roads.bin.gz",
+      "source_repo": "https://www.census.gov/geographies/mapping-files/2025/geo/tiger-line-file.html",
+      "source_file": "https://www2.census.gov/geo/tiger/TIGER2025/PRIMARYROADS/tl_2025_us_primaryroads.zip",
+      "license": "United States Government work, copyright not available, Title 17 U.S.C. Section 105",
+      "license_url": "https://www2.census.gov/geo/pdfs/maps-data/data/tiger/tgrshp2025/TGRSHP2025_TechDoc.pdf",
+      "record_count": 17500,
+      "source_crs": "NAD83",
+      "ingested_by": "this project",
+      "note": "Compact copy of 2025 TIGER/Line primary roads. Coordinates stored as source longitude and latitude to 5 decimal degrees. A query returns a road when its bounding box overlaps the query box and at least one vertex lies inside the query box."
+    }
+  ],
+  "found_not_ingested": [
+    {
+      "repo": "https://github.com/datasets/airport-codes",
+      "reason": "datapackage says IATA/ICAO code-list reuse terms are unclear"
+    },
+    {
+      "repo": "https://github.com/datasets/world-cities",
+      "reason": "coordinates were removed from the published table; country-name license noted as unclear in its attribution"
+    },
+    {
+      "repo": "https://github.com/datasets/geo-countries",
+      "reason": "Natural Earth country polygons, public domain via attribution, but polygon file is large and duplicates Natural Earth; not ingested this round"
+    },
+    {
+      "repo": "https://github.com/mledoze/countries",
+      "reason": "ODbL-1.0 share-alike; not ingested this round"
+    },
+    {
+      "repo": "https://github.com/johan/world.geo.json",
+      "reason": "Unlicense country polygons; not ingested this round"
+    },
+    {
+      "repo": "https://github.com/martynafford/natural-earth-geojson",
+      "reason": "CC0 Natural Earth mirror; not ingested separately because the source Natural Earth repo is already used"
+    }
+  ]
 }
