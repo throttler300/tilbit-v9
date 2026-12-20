@@ -1,0 +1,7 @@
+{
+  "format": "tilbit-v9-portable-share-status-v1",
+  "grant_id": "eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7",
+  "revoked": true,
+  "revoked_at_us": 1797776550990942,
+  "status_url": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.status.json"
+}

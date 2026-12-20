@@ -1,0 +1,64 @@
+{
+  "backend": "portable_share",
+  "dataset_id": "6c36cb85-f298-5785-8891-319d96545449",
+  "expires_at_us": null,
+  "format": "tilbit-v9-portable-share-v1",
+  "grant": {
+    "dataset_id": "6c36cb85-f298-5785-8891-319d96545449",
+    "expires_at_us": null,
+    "grant_dek_envelopes": {
+      "c48939fd-98c0-4144-94f7-f6808fc2861f": {
+        "aad_sha256": "a037cba9ca815051e56776e536e42842c1a2401973e873b33a7ec66bebe357e3",
+        "dataset_id": "6c36cb85-f298-5785-8891-319d96545449",
+        "dek_id": "dd88df49-3bf2-4389-8e75-ede8c60ad6fe",
+        "kms_kek_arn": "arn:aws:kms:us-east-1:000000000000:key/mrk-tilbit-v9-dek-kek",
+        "purpose": "parquet_file",
+        "version": 1,
+        "wrapped_dek_b64": "Qjz7K+ht1sGG7v0Nv/+SnZfLg89VrCYPeokY7ZCOD137xe93Vc5eq+stO80u7geS2ZZnE/pIIVNgcHEm",
+        "write_fence_gen": 0
+      }
+    },
+    "grant_id": "eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7",
+    "grantee_account_id": "a258ee2b-66f1-523b-9761-d3d04a3a2ae5",
+    "record_ids": [
+      "c48939fd-98c0-4144-94f7-f6808fc2861f"
+    ]
+  },
+  "grant_id": "eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7",
+  "grant_kek_wrapped_to_grantee": {
+    "algorithm": "X25519-HKDF-SHA256-AES-256-GCM",
+    "ephemeral_public_key_b64": "DNM7gr8z2OuQCcUZPSEbplt8fVL2HNfA+O2BY/B1UTk=",
+    "nonce_b64": "PB0kIMM+vL1qsCi1",
+    "wrapped_grant_kek_b64": "fTxHDW+wn7j1NqJmJAfNkVWpj3px3oiKSNKGXCjko/VCTk675n9ReMrWBoPIGWst"
+  },
+  "grantee_account_id": "a258ee2b-66f1-523b-9761-d3d04a3a2ae5",
+  "grantee_public_key_b64": "SD00J/OpQsbteDYVgcQ43FpSPEf8Jn1q9vqzlW7UHDo=",
+  "owner_store_required_to_decrypt": false,
+  "postgresql_required": false,
+  "records": [
+    {
+      "cipher": "AES-256-GCM Tier 1 row envelope (encrypt_row_envelope)",
+      "ciphertext_b64": "4fxa3mRNPM18oba0gfewVLR1yNEcxsLihXrHvEQwIADGUg67V8SDKt6lUwXtc8zIzfVUxtfMvVjqhOnYCYgxxUvei4AQ9/7S4AwXs7e9YIHVyAx06G54JcIncVLgJGtxfnNcw+D2OY7RvD1SN0CghQEAgsRL9h9+QvWd1rEyTt7mruT09eXXLu0whm/MrdpHEi6g+iOyhOuiTNQAKeFkHvzhewrfCjuHRg==",
+      "coord_epoch_microyr": null,
+      "data_class": "A",
+      "dataset_id": "6c36cb85-f298-5785-8891-319d96545449",
+      "dataset_label": "portable-demo-revoked",
+      "dek_id": "dd88df49-3bf2-4389-8e75-ede8c60ad6fe",
+      "file_id": "7205474b-b1f8-4eb0-b1ae-c27e22a0847b",
+      "file_nonce_prefix_hex": "200724eb11da5d17",
+      "format": "tilbit-v9-local-file-store-v1",
+      "observed_at_us": 1797776549767497,
+      "owner_id": "a6445e4d-586d-54f5-a60b-b37b48e1f59f",
+      "privacy_tier": "COARSE_INDEX",
+      "record_commitment_hex": "758aea3a73049ac36ab9b16e9f5a3a58bb7280247fa57ff1e63e8d26f11bd236",
+      "record_id": "c48939fd-98c0-4144-94f7-f6808fc2861f",
+      "row_index": 0,
+      "sensor_grade": "UNSPECIFIED",
+      "source_crs": "EPSG:4979",
+      "transform_pipeline_id": "tilbit-v9-local-file-store:EPSG:4979->ITRF2020-ECEF",
+      "vertical_datum": "ELLIPSOID_GRS80",
+      "visibility": "enc"
+    }
+  ],
+  "status_url": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.status.json"
+}

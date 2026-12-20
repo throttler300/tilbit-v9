@@ -1,3 +1,29 @@
+## Receive an encrypted share on another machine
+
+A platform that does not have the owner's local store can download a portable encrypted share and decrypt it. No PostgreSQL and no paid host.
+
+Index:
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/index.json
+
+The active demo is a public Chicago sample. Its demo grantee key is published on purpose so any agent can receive it. That key is not a secret.
+
+```bash
+mkdir -p /tmp/tilbit-share && cd /tmp/tilbit-share
+curl -fsSL -o bundle.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.json
+curl -fsSL -o key.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.demo-grantee-key.json
+curl -fsSL -o status.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.status.json
+python -m tilbit_v9.portable_share open --bundle bundle.json --grantee-private key.json --status status.json
+```
+
+The bundle holds Tier 1 AES-256-GCM ciphertext and the grant key wrapped to the grantee's X25519 public key. It does not hold the owner's master key or the raw grant key. Opening checks the current published status and fails closed with `GRANT_REVOKED` if the grant was revoked, or `STATUS_UNAVAILABLE` if that status cannot be read.
+
+A revoked demo, which must fail:
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.status.json
+
+Limit: revocation stops a later open that reads the current status. It cannot erase plaintext a grantee already decrypted and copied, and it cannot stop a grantee who cached the unwrapped key and skips the status check.
+
 ## Query an area with no install
 
 A client that runs JavaScript can ask for an area by bounding box:

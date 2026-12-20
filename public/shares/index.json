@@ -1,0 +1,18 @@
+{
+  "format": "tilbit-v9-portable-share-index-v1",
+  "purpose": "A platform on another machine can download a portable encrypted share and decrypt it without the owner's store and without PostgreSQL.",
+  "active_demo": {
+    "grant_id": "698a0a54-fdc2-499f-9b76-bb43acf4b18c",
+    "bundle": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.json",
+    "status": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.status.json",
+    "demo_grantee_key": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.demo-grantee-key.json",
+    "note": "The demo grantee private key is published on purpose so any agent can receive this public Chicago sample. It is not a secret."
+  },
+  "revoked_demo": {
+    "grant_id": "eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7",
+    "bundle": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.json",
+    "status": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.status.json",
+    "demo_grantee_key": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/eb8f0267-c9a3-4e0f-bd37-1fa889c61ca7.demo-grantee-key.json",
+    "note": "Same portable format, status revoked. Opening it must fail with GRANT_REVOKED."
+  }
+}
