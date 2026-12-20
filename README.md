@@ -12,7 +12,15 @@ https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/areas/index
 
 https://throttler300.github.io/tilbit-v9/areas/chicago.json
 
-Those files answer only the published boxes (Chicago, Denver, Seattle). A plain HTTP GET cannot ask for a different area, because these hosts serve static files and do not compute a new bounding box. Step status: an arbitrary area is not yet answerable by a non-JavaScript client.
+Those files answer only the published boxes (Chicago, Denver, Seattle).
+
+A client that does not run JavaScript can ask for any other area (at most 0.25 degrees on a side) with a plain HTTP GET to the query endpoint, which computes the answer server-side and returns JSON:
+
+```
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/area?west=-122.40&south=47.50&east=-122.30&north=47.58"
+```
+
+The endpoint runs on Cloudflare Workers (free plan, $0). Its source is in workers/tilbit-v9-query/. It queries live USGS elevation, FEMA NFHL flood, and USDA SSURGO soil and returns ITRF2020 ECEF coordinates. If an upstream source still fails after retries, it returns HTTP 502 with that source's real status instead of inventing values.
 
 ## Query any point with no install
 
