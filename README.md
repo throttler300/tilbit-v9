@@ -6,6 +6,10 @@ https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/spatial-tru
 
 That URL returns the 6 public sandbox layers in ITRF2020/ECEF. It is the fixed default bounding box, not a hosted query service for arbitrary areas.
 
+Live public records for Des Moines and Ames, outside that sandbox, are published here:
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/beyond-sandbox.json
+
 # Tilbit v9 — MCP Server + Python SDK for 3D Spatial Truth
 
 ## Try it in one command (free, no PostgreSQL, no MCP client)

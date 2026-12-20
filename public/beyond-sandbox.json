@@ -1,0 +1,201 @@
+{
+  "note": "Live US federal public records for places outside the Greene, Iowa sandbox fixtures. Fetched from USGS EPQS, FEMA NFHL, and USDA SSURGO. Not invented. Not an outside contributor upload.",
+  "places": [
+    {
+      "name": "des_moines",
+      "lon_deg": -93.6091,
+      "lat_deg": 41.5868,
+      "layers": {
+        "coarse_elevation_ned": {
+          "source_url": "https://epqs.nationalmap.gov/v1/json?x=-93.6091000&y=41.5868000&units=Meters&wkid=4326&includeDate=True",
+          "source_sha256": "89f29330cc10469f2b34df205c1e426767c6becd2cb013b30e6dbf5c025dcd29",
+          "http_status": 200,
+          "advisory_only": false,
+          "records": [
+            {
+              "layer_id": "coarse_elevation_ned",
+              "data_class": "B",
+              "advisory_only": false,
+              "lon_deg": -93.6091,
+              "lat_deg": 41.5868,
+              "h_ellip_m": 242.3846,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -300755.7353,
+              "y_ecef_m": -4768290.4409,
+              "z_ecef_m": 4211548.5274,
+              "morton_114": "65k60lbn1aubv45m6s8l9rs",
+              "tile_id": "T172_263",
+              "source_url": "https://epqs.nationalmap.gov/v1/json?x=-93.6091000&y=41.5868000&units=Meters&wkid=4326&includeDate=True",
+              "source_sha256": "89f29330cc10469f2b34df205c1e426767c6becd2cb013b30e6dbf5c025dcd29",
+              "elevation_m": 242.3846,
+              "vertical_datum_source": "NAVD88_OR_3DEP",
+              "resolution_m": 1,
+              "source_provider": "USGS_EPQS"
+            }
+          ]
+        },
+        "fema_floodplains": {
+          "source_url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-93.6091%2C41.5868&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json",
+          "source_sha256": "8504148dc25caf951b662d2c233cbe58583423ce35972a2429edbc589b066041",
+          "http_status": 200,
+          "advisory_only": true,
+          "records": [
+            {
+              "layer_id": "fema_floodplains",
+              "data_class": "B",
+              "advisory_only": true,
+              "lon_deg": -93.6091,
+              "lat_deg": 41.5868,
+              "h_ellip_m": 0.0,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -300744.3231,
+              "y_ecef_m": -4768109.5086,
+              "z_ecef_m": 4211387.6437,
+              "morton_114": "65k60lbn1bs59r7gphnoo5a",
+              "tile_id": "T172_263",
+              "source_url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-93.6091%2C41.5868&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json",
+              "source_sha256": "8504148dc25caf951b662d2c233cbe58583423ce35972a2429edbc589b066041",
+              "fld_zone": "X",
+              "zone_subty": "AREA WITH REDUCED FLOOD RISK DUE TO LEVEE",
+              "sfha_tf": "F",
+              "dfirm_id": "19153C",
+              "static_bfe_ft": null
+            }
+          ]
+        },
+        "usda_ssurgo_soils": {
+          "source_url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+          "source_sha256": "c3baa34854a10035e38c1f476343062473a5e9f8287f8c23e3ea5f1c863fcd85",
+          "http_status": 200,
+          "advisory_only": false,
+          "records": [
+            {
+              "layer_id": "usda_ssurgo_soils",
+              "data_class": "B",
+              "advisory_only": false,
+              "lon_deg": -93.6091,
+              "lat_deg": 41.5868,
+              "h_ellip_m": 0.0,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -300744.3231,
+              "y_ecef_m": -4768109.5086,
+              "z_ecef_m": 4211387.6437,
+              "morton_114": "65k60lbn1bs59r7gphnoo5a",
+              "tile_id": "T172_263",
+              "source_url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+              "source_sha256": "c3baa34854a10035e38c1f476343062473a5e9f8287f8c23e3ea5f1c863fcd85",
+              "mukey": "412895",
+              "musym": "4000",
+              "muname": "Urban land",
+              "compname": "Urban land",
+              "comppct_r": 100,
+              "drainagecl": null,
+              "hydgrp": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ames",
+      "lon_deg": -93.62,
+      "lat_deg": 42.0347,
+      "layers": {
+        "coarse_elevation_ned": {
+          "source_url": "https://epqs.nationalmap.gov/v1/json?x=-93.6200000&y=42.0347000&units=Meters&wkid=4326&includeDate=True",
+          "source_sha256": "33586d25ffae4d07f413663bd7aa6cd1c3e54a3b69d432e633989c088c77f567",
+          "http_status": 200,
+          "advisory_only": false,
+          "records": [
+            {
+              "layer_id": "coarse_elevation_ned",
+              "data_class": "B",
+              "advisory_only": false,
+              "lon_deg": -93.62,
+              "lat_deg": 42.0347,
+              "h_ellip_m": 289.9361,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -299570.9656,
+              "y_ecef_m": -4735167.7146,
+              "z_ecef_m": 4248661.4598,
+              "morton_114": "65k64c6l5m7b1k344u0s4dg",
+              "tile_id": "T172_264",
+              "source_url": "https://epqs.nationalmap.gov/v1/json?x=-93.6200000&y=42.0347000&units=Meters&wkid=4326&includeDate=True",
+              "source_sha256": "33586d25ffae4d07f413663bd7aa6cd1c3e54a3b69d432e633989c088c77f567",
+              "elevation_m": 289.9361,
+              "vertical_datum_source": "NAVD88_OR_3DEP",
+              "resolution_m": 1,
+              "source_provider": "USGS_EPQS"
+            }
+          ]
+        },
+        "fema_floodplains": {
+          "source_url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-93.62%2C42.0347&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json",
+          "source_sha256": "c21683017bb8eb96faa5ceccf38df593ee350c6c2dc4d97924737b03ba62df71",
+          "http_status": 200,
+          "advisory_only": true,
+          "records": [
+            {
+              "layer_id": "fema_floodplains",
+              "data_class": "B",
+              "advisory_only": true,
+              "lon_deg": -93.62,
+              "lat_deg": 42.0347,
+              "h_ellip_m": 0.0,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -299557.3688,
+              "y_ecef_m": -4734952.7973,
+              "z_ecef_m": 4248467.3242,
+              "morton_114": "65k64c6l5jnbsiis8o7gv1k",
+              "tile_id": "T172_264",
+              "source_url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-93.62%2C42.0347&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json",
+              "source_sha256": "c21683017bb8eb96faa5ceccf38df593ee350c6c2dc4d97924737b03ba62df71",
+              "fld_zone": "X",
+              "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+              "sfha_tf": "F",
+              "dfirm_id": "19169C",
+              "static_bfe_ft": null
+            }
+          ]
+        },
+        "usda_ssurgo_soils": {
+          "source_url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+          "source_sha256": "a49aee2cc7ba26ba418614d5b54912bd1ac1178ecc63377875672c690cc2a677",
+          "http_status": 200,
+          "advisory_only": false,
+          "records": [
+            {
+              "layer_id": "usda_ssurgo_soils",
+              "data_class": "B",
+              "advisory_only": false,
+              "lon_deg": -93.62,
+              "lat_deg": 42.0347,
+              "h_ellip_m": 0.0,
+              "crs": "ITRF2020",
+              "epsg": 9988,
+              "x_ecef_m": -299557.3688,
+              "y_ecef_m": -4734952.7973,
+              "z_ecef_m": 4248467.3242,
+              "morton_114": "65k64c6l5jnbsiis8o7gv1k",
+              "tile_id": "T172_264",
+              "source_url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+              "source_sha256": "a49aee2cc7ba26ba418614d5b54912bd1ac1178ecc63377875672c690cc2a677",
+              "mukey": "2800480",
+              "musym": "L55",
+              "muname": "Nicollet loam, 1 to 3 percent slopes",
+              "compname": "Nicollet",
+              "comppct_r": 85,
+              "drainagecl": "Somewhat poorly drained",
+              "hydgrp": "B/D"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
