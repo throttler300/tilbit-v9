@@ -13,7 +13,7 @@
       "registryType": "mcpb",
       "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.1.2/tilbit-v9-mcp.mcpb",
       "version": "0.1.2",
-      "fileSha256": "e9c15aba51bba3a1547c72ca2a1523e19c18a36fb8c118affe95edde0545be59",
+      "fileSha256": "f33d28d48ddc584f62bc0722fde99667b840ae980aeedf7859960369bc5e0d68",
       "transport": {
         "type": "stdio"
       }
