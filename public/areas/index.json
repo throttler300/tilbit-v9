@@ -1,0 +1,51 @@
+{
+ "note": "Published area results from live USGS elevation, FEMA flood, and USDA soil sources, in ITRF2020 ECEF. Each file answers only its published bounding box. A plain HTTP GET of these files cannot ask for a different area, because GitHub Pages and raw.githubusercontent.com serve static files and do not compute a new bounding box. An arbitrary area is computed only by the JavaScript page: https://throttler300.github.io/tilbit-v9/?west=-87.66&south=41.86&east=-87.60&north=41.90",
+ "plain_get_arbitrary_area": false,
+ "areas": [
+  {
+   "name": "chicago",
+   "bbox": [
+    -87.66,
+    41.86,
+    -87.6,
+    41.9
+   ],
+   "raw_url": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/areas/chicago.json",
+   "pages_url": "https://throttler300.github.io/tilbit-v9/areas/chicago.json",
+   "fema_feature_count": 20,
+   "soil_record_count": 15,
+   "elevation_m_min": 175.207000732,
+   "elevation_m_max": 181.544906616
+  },
+  {
+   "name": "denver",
+   "bbox": [
+    -105.02,
+    39.72,
+    -104.96,
+    39.76
+   ],
+   "raw_url": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/areas/denver.json",
+   "pages_url": "https://throttler300.github.io/tilbit-v9/areas/denver.json",
+   "fema_feature_count": 137,
+   "soil_record_count": 39,
+   "elevation_m_min": 1576.716430664,
+   "elevation_m_max": 1617.715698242
+  },
+  {
+   "name": "seattle",
+   "bbox": [
+    -122.36,
+    47.59,
+    -122.31,
+    47.63
+   ],
+   "raw_url": "https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/areas/seattle.json",
+   "pages_url": "https://throttler300.github.io/tilbit-v9/areas/seattle.json",
+   "fema_feature_count": 19,
+   "soil_record_count": 17,
+   "elevation_m_min": -0.356616676,
+   "elevation_m_max": 109.779594421
+  }
+ ]
+}

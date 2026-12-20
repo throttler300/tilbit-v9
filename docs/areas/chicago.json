@@ -1,0 +1,624 @@
+{
+ "backend": "static_published_area_result",
+ "area_name": "chicago",
+ "bbox": [
+  -87.66,
+  41.86,
+  -87.6,
+  41.9
+ ],
+ "bbox_order": "west, south, east, north (degrees)",
+ "crs": "ITRF2020",
+ "fetched_utc": "2026-12-20T02:01:09+00:00",
+ "note": "Live US federal public records for this area. Not invented. Answers only this published bounding box. A plain GET of this file does not compute a different area.",
+ "area_corners_ecef_h0": {
+  "southwest": {
+   "lon_deg": -87.66,
+   "lat_deg": 41.86,
+   "h_ellip_m": 0.0,
+   "x_ecef_m": 194241.1454,
+   "y_ecef_m": -4753422.8431,
+   "z_ecef_m": 4234035.1818
+  },
+  "southeast": {
+   "lon_deg": -87.6,
+   "lat_deg": 41.86,
+   "h_ellip_m": 0.0,
+   "x_ecef_m": 199218.8107,
+   "y_ecef_m": -4753216.828,
+   "z_ecef_m": 4234035.1818
+  },
+  "northeast": {
+   "lon_deg": -87.6,
+   "lat_deg": 41.9,
+   "h_ellip_m": 0.0,
+   "x_ecef_m": 199094.611,
+   "y_ecef_m": -4750253.5122,
+   "z_ecef_m": 4237343.0729
+  },
+  "northwest": {
+   "lon_deg": -87.66,
+   "lat_deg": 41.9,
+   "h_ellip_m": 0.0,
+   "x_ecef_m": 194120.0489,
+   "y_ecef_m": -4750459.3989,
+   "z_ecef_m": 4237343.0729
+  }
+ },
+ "layers": {
+  "coarse_elevation_ned": {
+   "source": "USGS Elevation Point Query Service",
+   "sample_grid": "3x3 cell centers inside the bbox",
+   "sample_count": 9,
+   "elevation_m_min": 175.207000732,
+   "elevation_m_max": 181.544906616,
+   "vertical_datum_source": "NAVD88_OR_3DEP",
+   "samples": [
+    {
+     "lon_deg": -87.65,
+     "lat_deg": 41.866667,
+     "elevation_m": 181.398864746,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.650000&y=41.866667&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 195056.048,
+     "y_ecef_m": -4753030.1012,
+     "z_ecef_m": 4234707.7046
+    },
+    {
+     "lon_deg": -87.65,
+     "lat_deg": 41.88,
+     "elevation_m": 181.033828735,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.650000&y=41.880000&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 195015.5031,
+     "y_ecef_m": -4752042.1232,
+     "z_ecef_m": 4235810.2365
+    },
+    {
+     "lon_deg": -87.65,
+     "lat_deg": 41.893333,
+     "elevation_m": 180.583770752,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.650000&y=41.893333&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 194974.945,
+     "y_ecef_m": -4751053.8233,
+     "z_ecef_m": 4236912.484
+    },
+    {
+     "lon_deg": -87.63,
+     "lat_deg": 41.866667,
+     "elevation_m": 180.977920532,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.630000&y=41.866667&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 196715.1436,
+     "y_ecef_m": -4752961.411,
+     "z_ecef_m": 4234707.4237
+    },
+    {
+     "lon_deg": -87.63,
+     "lat_deg": 41.88,
+     "elevation_m": 180.934570312,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.630000&y=41.880000&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 196674.2638,
+     "y_ecef_m": -4751973.6866,
+     "z_ecef_m": 4235810.1703
+    },
+    {
+     "lon_deg": -87.63,
+     "lat_deg": 41.893333,
+     "elevation_m": 180.582229614,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.630000&y=41.893333&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 196633.3637,
+     "y_ecef_m": -4750985.4736,
+     "z_ecef_m": 4236912.483
+    },
+    {
+     "lon_deg": -87.61,
+     "lat_deg": 41.866667,
+     "elevation_m": 181.544906616,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.610000&y=41.866667&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 198374.2457,
+     "y_ecef_m": -4752892.8768,
+     "z_ecef_m": 4234707.8021
+    },
+    {
+     "lon_deg": -87.61,
+     "lat_deg": 41.88,
+     "elevation_m": 175.207000732,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.610000&y=41.880000&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 198332.8257,
+     "y_ecef_m": -4751900.4841,
+     "z_ecef_m": 4235806.3467
+    },
+    {
+     "lon_deg": -87.61,
+     "lat_deg": 41.893333,
+     "elevation_m": 179.418823242,
+     "http_status": 200,
+     "source_url": "https://epqs.nationalmap.gov/v1/json?x=-87.610000&y=41.893333&units=Meters&wkid=4326&includeDate=True",
+     "x_ecef_m": 198291.7224,
+     "y_ecef_m": -4750915.6809,
+     "z_ecef_m": 4236911.7061
+    }
+   ]
+  },
+  "fema_floodplains": {
+   "source_url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-87.66%2C41.86%2C-87.6%2C41.9&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID&returnGeometry=true&outSR=4326&geometryPrecision=5&f=json",
+   "http_status": 200,
+   "source_sha256": "e40ccb791e86a267268f31fe326a4bec89b511e6a1d8eae3ac487df7d38ba729",
+   "advisory_only": true,
+   "feature_count": 20,
+   "records": [
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.647951,
+      "lat_deg": 41.899115,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 195121.7025,
+      "y_ecef_m": -4750484.0636,
+      "z_ecef_m": 4237269.908
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "A",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.638239,
+      "lat_deg": 41.879915,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 195985.6397,
+      "y_ecef_m": -4751873.6168,
+      "z_ecef_m": 4235682.354
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "0.2 PCT ANNUAL CHANCE FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.612318,
+      "lat_deg": 41.860385,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198195.7663,
+      "y_ecef_m": -4753231.0353,
+      "z_ecef_m": 4234067.03
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "VE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.603638,
+      "lat_deg": 41.861155,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198913.3933,
+      "y_ecef_m": -4753143.9358,
+      "z_ecef_m": 4234130.7258
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "VE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.604594,
+      "lat_deg": 41.863665,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198826.3534,
+      "y_ecef_m": -4752961.3678,
+      "z_ecef_m": 4234338.3525
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "AE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.61155,
+      "lat_deg": 41.862925,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198251.5918,
+      "y_ecef_m": -4753040.2756,
+      "z_ecef_m": 4234277.1407
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "AE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.611432,
+      "lat_deg": 41.88565,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198191.1845,
+      "y_ecef_m": -4751356.5075,
+      "z_ecef_m": 4236156.6025
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.620675,
+      "lat_deg": 41.87418,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 197459.9759,
+      "y_ecef_m": -4752238.1611,
+      "z_ecef_m": 4235208.0634
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "A",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.619483,
+      "lat_deg": 41.8886,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 197514.4281,
+      "y_ecef_m": -4751165.7325,
+      "z_ecef_m": 4236400.5326
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "AE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.61045,
+      "lat_deg": 41.888995,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198262.2551,
+      "y_ecef_m": -4751105.266,
+      "z_ecef_m": 4236433.1936
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "VE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.612202,
+      "lat_deg": 41.87803,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198150.8311,
+      "y_ecef_m": -4751923.7093,
+      "z_ecef_m": 4235526.4672
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "AE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.606099,
+      "lat_deg": 41.89287,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198611.0723,
+      "y_ecef_m": -4750803.0612,
+      "z_ecef_m": 4236753.5913
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "AO",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.602657,
+      "lat_deg": 41.894765,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198890.5272,
+      "y_ecef_m": -4750650.6985,
+      "z_ecef_m": 4236910.2691
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "VE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.601237,
+      "lat_deg": 41.896005,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 199004.4635,
+      "y_ecef_m": -4750553.8752,
+      "z_ecef_m": 4237012.7894
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "VE",
+     "zone_subty": null,
+     "sfha_tf": "T",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.613164,
+      "lat_deg": 41.89654,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198013.8644,
+      "y_ecef_m": -4750555.5525,
+      "z_ecef_m": 4237057.0213
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.619914,
+      "lat_deg": 41.894355,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 197460.9867,
+      "y_ecef_m": -4750740.7678,
+      "z_ecef_m": 4236876.3709
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "OPEN WATER",
+     "zone_subty": null,
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.603668,
+      "lat_deg": 41.871715,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 198878.2478,
+      "y_ecef_m": -4752361.9279,
+      "z_ecef_m": 4235004.1924
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.633962,
+      "lat_deg": 41.893575,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 196298.502,
+      "y_ecef_m": -4750846.8437,
+      "z_ecef_m": 4236811.881
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.649348,
+      "lat_deg": 41.879915,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 195064.3508,
+      "y_ecef_m": -4751911.5249,
+      "z_ecef_m": 4235682.354
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    },
+    {
+     "fld_zone": "X",
+     "zone_subty": "AREA OF MINIMAL FLOOD HAZARD",
+     "sfha_tf": "F",
+     "dfirm_id": "17031C",
+     "representative_point": {
+      "lon_deg": -87.630227,
+      "lat_deg": 41.87409,
+      "method": "interior point of the FEMA polygon clipped to the requested bbox",
+      "x_ecef_m": 196667.9437,
+      "y_ecef_m": -4752277.6829,
+      "z_ecef_m": 4235200.62
+     },
+     "h_ellip_m": 0.0,
+     "height_note": "FEMA NFHL query returns no elevation. ECEF uses h=0."
+    }
+   ]
+  },
+  "usda_ssurgo_soils": {
+   "source_url": "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest",
+   "http_status": 200,
+   "query_wkt": "polygon((-87.66 41.86, -87.6 41.86, -87.6 41.9, -87.66 41.9, -87.66 41.86))",
+   "source_sha256": "e2382c88468f4a6ab69dbfa8506aa82608bb8b07ef9bce6d2b3b2f1e55b6b1d0",
+   "record_count": 15,
+   "position_note": "SSURGO tabular rows are map units intersecting the area; no per-row coordinate is returned, so no ECEF is attached to soil rows. Use area_corners_ecef_h0 for the area extent.",
+   "records": [
+    {
+     "mukey": "1425161",
+     "musym": "W",
+     "muname": "Water",
+     "compname": "Water",
+     "comppct_r": "100",
+     "drainagecl": null,
+     "hydgrp": null
+    },
+    {
+     "mukey": "2108912",
+     "musym": "802D",
+     "muname": "Orthents, loamy, rolling",
+     "compname": "Orthents",
+     "comppct_r": "92",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2108913",
+     "musym": "802B",
+     "muname": "Orthents, loamy, 1 to 6 percent slopes",
+     "compname": "Orthents",
+     "comppct_r": "90",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2518143",
+     "musym": "802A",
+     "muname": "Orthents, loamy, nearly level",
+     "compname": "Orthents",
+     "comppct_r": "90",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2518146",
+     "musym": "533",
+     "muname": "Urban land",
+     "compname": "Urban land",
+     "comppct_r": "90",
+     "drainagecl": null,
+     "hydgrp": null
+    },
+    {
+     "mukey": "2518147",
+     "musym": "392A",
+     "muname": "Urban land-Orthents, loamy, complex, nearly level",
+     "compname": "Urban land",
+     "comppct_r": "70",
+     "drainagecl": null,
+     "hydgrp": null
+    },
+    {
+     "mukey": "2518147",
+     "musym": "392A",
+     "muname": "Urban land-Orthents, loamy, complex, nearly level",
+     "compname": "Orthents",
+     "comppct_r": "20",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2518148",
+     "musym": "534A",
+     "muname": "Urban land-Orthents, clayey, complex, nearly level",
+     "compname": "Urban land",
+     "comppct_r": "70",
+     "drainagecl": null,
+     "hydgrp": null
+    },
+    {
+     "mukey": "2518148",
+     "musym": "534A",
+     "muname": "Urban land-Orthents, clayey, complex, nearly level",
+     "compname": "Orthents",
+     "comppct_r": "23",
+     "drainagecl": "Moderately well drained",
+     "hydgrp": "D"
+    },
+    {
+     "mukey": "2518149",
+     "musym": "805A",
+     "muname": "Orthents, clayey, nearly level",
+     "compname": "Orthents",
+     "comppct_r": "90",
+     "drainagecl": "Moderately well drained",
+     "hydgrp": "D"
+    },
+    {
+     "mukey": "2518150",
+     "musym": "805D",
+     "muname": "Orthents, clayey, rolling",
+     "compname": "Orthents",
+     "comppct_r": "95",
+     "drainagecl": "Moderately well drained",
+     "hydgrp": "D"
+    },
+    {
+     "mukey": "2518165",
+     "musym": "800A",
+     "muname": "Psamments, nearly level",
+     "compname": "Psamments",
+     "comppct_r": "92",
+     "drainagecl": "Excessively drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2518166",
+     "musym": "807A",
+     "muname": "Orthents, loamy-skeletal, nearly level",
+     "compname": "Orthents",
+     "comppct_r": "95",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2518167",
+     "musym": "807B",
+     "muname": "Orthents, loamy-skeletal, undulating",
+     "compname": "Orthents",
+     "comppct_r": "95",
+     "drainagecl": "Well drained",
+     "hydgrp": "C"
+    },
+    {
+     "mukey": "2558039",
+     "musym": "811B",
+     "muname": "Anthroportic Udorthents, 2 to 6 percent slopes",
+     "compname": "Anthroportic Udorthents",
+     "comppct_r": "92",
+     "drainagecl": "Moderately well drained",
+     "hydgrp": "D"
+    }
+   ]
+  }
+ }
+}

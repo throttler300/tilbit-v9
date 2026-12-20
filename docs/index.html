@@ -7,13 +7,22 @@
 </head>
 <body>
   <h1>Tilbit public query</h1>
-  <p>Ask for a point by longitude and latitude. No install, no PostgreSQL, no paid host. Results come from live USGS elevation, FEMA flood, and USDA soil sources, converted to ITRF2020 ECEF.</p>
+  <p>Ask for a point by longitude and latitude, or for an area by bounding box. No install, no PostgreSQL, no paid host. Results come from live USGS elevation, FEMA flood, and USDA soil sources, converted to ITRF2020 ECEF.</p>
+  <p>Point: <code>?lon=-87.6298&amp;lat=41.8781</code>. Area: <code>?west=-87.66&amp;south=41.86&amp;east=-87.60&amp;north=41.90</code>.</p>
+  <p>This page computes the query in the browser with JavaScript. A client that does not run JavaScript receives only this HTML. Published area results that a plain download can read are listed at <a href="areas/index.json">areas/index.json</a>. Those files answer only the areas that were published. They do not compute a new area.</p>
   <form id="q">
     <label>Longitude <input name="lon" value="-93.6091"></label>
     <label>Latitude <input name="lat" value="41.5868"></label>
-    <button type="submit">Query</button>
+    <button type="submit">Query point</button>
   </form>
-  <pre id="out">Add ?lon=-93.6091&amp;lat=41.5868 to this page URL.</pre>
+  <form id="a">
+    <label>West <input name="west" value="-87.66"></label>
+    <label>South <input name="south" value="41.86"></label>
+    <label>East <input name="east" value="-87.60"></label>
+    <label>North <input name="north" value="41.90"></label>
+    <button type="submit">Query area</button>
+  </form>
+  <pre id="out">Add ?lon=-93.6091&amp;lat=41.5868 or ?west=-87.66&amp;south=41.86&amp;east=-87.60&amp;north=41.90 to this page URL.</pre>
   <script>
   const A = 6378137.0;
   const F = 1 / 298.257222101;
@@ -30,11 +39,16 @@
     ];
   }
   function round4(n) { return Math.round(n * 10000) / 10000; }
+  function round6(n) { return Math.round(n * 1000000) / 1000000; }
+  function show(obj) {
+    document.getElementById("out").textContent = JSON.stringify(obj, null, 2);
+    document.title = "Tilbit public query result";
+  }
   async function query(lon, lat) {
-    const epqs = `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&units=Meters&wkid=4326&includeDate=True`;
-    const fema = `https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=${lon}%2C${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json`;
+    const epqs = "https://epqs.nationalmap.gov/v1/json?x=" + lon + "&y=" + lat + "&units=Meters&wkid=4326&includeDate=True";
+    const fema = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=" + lon + "%2C" + lat + "&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json";
     const ssurgo = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest";
-    const sql = `SELECT TOP 5 mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('point(${lon.toFixed(7)} ${lat.toFixed(7)})')) ORDER BY c.comppct_r DESC`;
+    const sql = "SELECT TOP 5 mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('point(" + lon.toFixed(7) + " " + lat.toFixed(7) + ")')) ORDER BY c.comppct_r DESC";
     const [elevResp, femaResp, soilResp] = await Promise.all([
       fetch(epqs),
       fetch(fema),
@@ -84,24 +98,136 @@
       }
     };
   }
-  async function run(lon, lat) {
-    const out = document.getElementById("out");
-    out.textContent = "Querying live public sources...";
-    try {
-      const result = await query(lon, lat);
-      out.textContent = JSON.stringify(result, null, 2);
-      document.title = "Tilbit public query result";
-    } catch (err) {
-      out.textContent = JSON.stringify({error: String(err)}, null, 2);
+  async function queryArea(west, south, east, north) {
+    if (![west, south, east, north].every(Number.isFinite)) {
+      return {error: "west, south, east, and north must be numbers"};
     }
+    if (!(west < east && south < north)) {
+      return {error: "area must satisfy west < east and south < north"};
+    }
+    if (west < -180 || east > 180 || south < -90 || north > 90) {
+      return {error: "area is outside longitude/latitude range"};
+    }
+    if ((east - west) > 0.25 || (north - south) > 0.25) {
+      return {error: "area is larger than 0.25 degrees on a side; ask for a smaller bounding box"};
+    }
+    const fema = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=" +
+      west + "%2C" + south + "%2C" + east + "%2C" + north +
+      "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID&returnGeometry=false&f=json";
+    const ssurgo = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest";
+    const wkt = "polygon((" + west + " " + south + ", " + east + " " + south + ", " + east + " " + north + ", " + west + " " + north + ", " + west + " " + south + "))";
+    const sql = "SELECT mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('" + wkt + "')) ORDER BY mu.mukey, c.comppct_r DESC";
+    const sampleJobs = [];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const lon = west + (east - west) * (i + 0.5) / 3;
+        const lat = south + (north - south) * (j + 0.5) / 3;
+        const url = "https://epqs.nationalmap.gov/v1/json?x=" + lon.toFixed(6) + "&y=" + lat.toFixed(6) + "&units=Meters&wkid=4326&includeDate=True";
+        sampleJobs.push(fetch(url).then(r => r.json()).then(ej => {
+          const h = Number(ej.value);
+          const ok = Number.isFinite(h) && h > -1000000;
+          const sample = {lon_deg: round6(lon), lat_deg: round6(lat), elevation_m: ok ? h : null, source_url: url};
+          if (ok) {
+            const p = ecef(lon, lat, h);
+            sample.x_ecef_m = round4(p[0]);
+            sample.y_ecef_m = round4(p[1]);
+            sample.z_ecef_m = round4(p[2]);
+          } else {
+            sample.ecef_note = "No elevation returned; ECEF omitted rather than inventing height.";
+          }
+          return sample;
+        }));
+      }
+    }
+    const [femaResp, soilResp, samples] = await Promise.all([
+      fetch(fema).then(r => r.json()),
+      fetch(ssurgo, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({query: sql, format: "JSON+COLUMNNAME"})}).then(r => r.json()),
+      Promise.all(sampleJobs)
+    ]);
+    const floodRecords = (femaResp.features || []).map(f => f.attributes || null);
+    const soilRows = [];
+    if (soilResp.Table && soilResp.Table.length >= 2) {
+      const cols = soilResp.Table[0];
+      for (let r = 1; r < soilResp.Table.length; r++) {
+        const row = {};
+        cols.forEach((c, i) => { row[c] = soilResp.Table[r][i]; });
+        soilRows.push(row);
+      }
+    }
+    const corner = (lon, lat) => {
+      const p = ecef(lon, lat, 0);
+      return {lon_deg: lon, lat_deg: lat, h_ellip_m: 0, x_ecef_m: round4(p[0]), y_ecef_m: round4(p[1]), z_ecef_m: round4(p[2])};
+    };
+    const elevs = samples.map(s => s.elevation_m).filter(v => v !== null);
+    return {
+      backend: "no_install_live_public_area_query",
+      query_kind: "area",
+      bbox: [west, south, east, north],
+      bbox_order: "west, south, east, north (degrees)",
+      crs: "ITRF2020",
+      computed_by: "browser JavaScript on this static page",
+      area_corners_ecef_h0: {
+        southwest: corner(west, south),
+        southeast: corner(east, south),
+        northeast: corner(east, north),
+        northwest: corner(west, north)
+      },
+      layers: {
+        coarse_elevation_ned: {
+          source: "USGS Elevation Point Query Service",
+          sample_grid: "3x3 cell centers inside the bbox",
+          elevation_m_min: elevs.length ? Math.min.apply(null, elevs) : null,
+          elevation_m_max: elevs.length ? Math.max.apply(null, elevs) : null,
+          samples: samples
+        },
+        fema_floodplains: {
+          source_url: fema,
+          advisory_only: true,
+          feature_count: floodRecords.length,
+          records: floodRecords
+        },
+        usda_ssurgo_soils: {
+          source_url: ssurgo,
+          query_wkt: wkt,
+          record_count: soilRows.length,
+          position_note: "SSURGO tabular rows are map units intersecting the area; no per-row coordinate is returned.",
+          records: soilRows
+        }
+      }
+    };
+  }
+  async function run(lon, lat) {
+    document.getElementById("out").textContent = "Querying live public sources...";
+    try { show(await query(lon, lat)); }
+    catch (err) { show({error: String(err)}); }
+  }
+  async function runArea(west, south, east, north) {
+    document.getElementById("out").textContent = "Querying live public sources for the area...";
+    try { show(await queryArea(west, south, east, north)); }
+    catch (err) { show({error: String(err)}); }
   }
   document.getElementById("q").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
     run(Number(fd.get("lon")), Number(fd.get("lat")));
   });
+  document.getElementById("a").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    runArea(Number(fd.get("west")), Number(fd.get("south")), Number(fd.get("east")), Number(fd.get("north")));
+  });
   const params = new URLSearchParams(location.search);
-  if (params.has("lon") && params.has("lat")) {
+  if (params.has("west") && params.has("south") && params.has("east") && params.has("north")) {
+    const west = Number(params.get("west"));
+    const south = Number(params.get("south"));
+    const east = Number(params.get("east"));
+    const north = Number(params.get("north"));
+    document.querySelector("[name=west]").value = String(west);
+    document.querySelector("[name=south]").value = String(south);
+    document.querySelector("[name=east]").value = String(east);
+    document.querySelector("[name=north]").value = String(north);
+    runArea(west, south, east, north);
+  } else if (params.has("lon") && params.has("lat")) {
     const lon = Number(params.get("lon"));
     const lat = Number(params.get("lat"));
     document.querySelector("[name=lon]").value = String(lon);

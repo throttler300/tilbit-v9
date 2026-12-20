@@ -1,3 +1,19 @@
+## Query an area with no install
+
+A client that runs JavaScript can ask for an area by bounding box:
+
+https://throttler300.github.io/tilbit-v9/?west=-87.66&south=41.86&east=-87.60&north=41.90
+
+That Chicago area is outside the Greene, Iowa sandbox and is not one of the published Des Moines or Ames points. The page returns live USGS elevation samples, FEMA flood zones, and USDA soil map units for the box, with ITRF2020 ECEF coordinates. The box must be at most 0.25 degrees on a side.
+
+A client that does not run JavaScript can download published area results as JSON:
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/areas/index.json
+
+https://throttler300.github.io/tilbit-v9/areas/chicago.json
+
+Those files answer only the published boxes (Chicago, Denver, Seattle). A plain HTTP GET cannot ask for a different area, because these hosts serve static files and do not compute a new bounding box. Step status: an arbitrary area is not yet answerable by a non-JavaScript client.
+
 ## Query any point with no install
 
 Open this page and set longitude and latitude:
@@ -221,3 +237,13 @@ No license file is included yet. Until a license is added, all rights are reserv
 Public-domain Natural Earth populated places, ingested from [nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector):
 
 https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/natural-earth-places.json
+
+Additional openly published spatial data copied into Tilbit. Source repo and license are recorded in each file and in the catalog. This is our ingest, not an outside contributor upload.
+
+Catalog: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/ingested-sources.json
+
+Natural Earth ports, public domain, from nvkelso/natural-earth-vector: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/natural-earth-ports.json
+
+Natural Earth airports, public domain, from nvkelso/natural-earth-vector: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/natural-earth-airports.json
+
+OurAirports large airports, Unlicense, from davidmegginson/ourairports-data. IATA/ICAO code fields are omitted because datasets/airport-codes flags those code-list reuse terms as unclear: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/ourairports-large-airports.json
