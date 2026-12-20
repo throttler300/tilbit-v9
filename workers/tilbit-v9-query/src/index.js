@@ -77,6 +77,81 @@ function inBox(lon, lat, west, south, east, north) {
   return west <= lon && lon <= east && south <= lat && lat <= north;
 }
 
+
+// Read the copied FAA obstacle file one record at a time.
+// Loading the decompressed file and JSON.parse of every record exceeded the Worker memory limit.
+async function streamObstacleRecords(env, west, south, east, north) {
+  const res = await env.ASSETS.fetch(new URL("https://assets.local/faa-dof-obstacles.json.gz"));
+  if (!res.ok) throw new Error("asset faa-dof-obstacles.json.gz HTTP " + res.status);
+  const reader = res.body.getReader();
+  const first = await reader.read();
+  const head = first.value || new Uint8Array();
+  const gzipped = head.length >= 2 && head[0] === 0x1f && head[1] === 0x8b;
+  const replay = new ReadableStream({
+    start(controller) {
+      if (head.length) controller.enqueue(head);
+      if (first.done) controller.close();
+    },
+    async pull(controller) {
+      const next = await reader.read();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+  const bytes = gzipped ? replay.pipeThrough(new DecompressionStream("gzip")) : replay;
+  const textStream = bytes.pipeThrough(new TextDecoderStream());
+  const records = [];
+  let buf = "";
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escape = false;
+  let scanned = 0;
+  for await (const chunk of textStream) {
+    buf += chunk;
+    for (let i = scanned; i < buf.length; i++) {
+      const ch = buf[i];
+      if (inString) {
+        if (escape) escape = false;
+        else if (ch === "\\") escape = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === "{") {
+        depth += 1;
+        if (depth === 2) start = i;
+        continue;
+      }
+      if (ch === "}") {
+        if (depth === 2 && start >= 0) {
+          const rec = JSON.parse(buf.slice(start, i + 1));
+          const lon = Number(rec.lon_deg);
+          const lat = Number(rec.lat_deg);
+          if (inBox(lon, lat, west, south, east, north)) records.push(rec);
+          start = -1;
+        }
+        depth -= 1;
+      }
+    }
+    if (start >= 0) {
+      buf = buf.slice(start);
+      scanned = buf.length;
+      start = 0;
+    } else {
+      buf = "";
+      scanned = 0;
+    }
+  }
+  return records;
+}
+
 async function openLayers(env, west, south, east, north) {
   const sources = await assetJson(env, "ingested-sources.json");
   const byFile = {};
@@ -111,11 +186,9 @@ async function openLayers(env, west, south, east, north) {
     };
   }
 
-  const dofBytes = await gunzipBytes(await assetBytes(env, "faa-dof-obstacles.json.gz"));
-  const dof = JSON.parse(new TextDecoder().decode(dofBytes));
   const dofMeta = byFile["public/faa-dof-obstacles.json.gz"] || {};
   const obstacles = [];
-  for (const rec of dof.records || []) {
+  for (const rec of await streamObstacleRecords(env, west, south, east, north)) {
     const lon = Number(rec.lon_deg);
     const lat = Number(rec.lat_deg);
     if (!inBox(lon, lat, west, south, east, north)) continue;
