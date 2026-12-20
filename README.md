@@ -201,3 +201,8 @@ Some tests query live US federal endpoints and need internet access. The offline
 ## License
 
 No license file is included yet. Until a license is added, all rights are reserved by the copyright holder; please open an issue before redistributing.
+
+
+Public-domain Natural Earth populated places, ingested from [nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector):
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/natural-earth-places.json
