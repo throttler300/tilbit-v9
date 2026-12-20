@@ -57,7 +57,7 @@ Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omi
 
 Each GitHub release attaches `tilbit-v9-mcp.mcpb`, an MCP Bundle of this server (listed in the official MCP Registry as `io.github.throttler300/tilbit-v9`). The bundle uses the MCPB `uv` runtime, which installs the Python dependencies from `pyproject.toml`.
 
-The bundle is **not** zero-dependency: it still requires **Python 3.12+** (provided by `uv`) and a **local PostgreSQL 17 + PostGIS 3** database reachable by the local OS user. PostgreSQL/PostGIS cannot be bundled and must be installed separately. On start, `--sandbox` creates and seeds the local `tilbit_v9_sandbox` database.
+The bundle is **not** zero-dependency: it still requires **Python 3.12+** (provided by `uv`). A **public query can run without PostgreSQL**: if PostgreSQL 17 is not installed or not reachable, the bundled server starts the no-database public read fallback and `query_spatial_truth` returns the 6 public sandbox layers. Private ingest, sharing, revocation, credits, bounties, exhaust publishing, and lazy LiDAR hydration still need a **local PostgreSQL 17 + PostGIS 3** database reachable by the local OS user; without it those tools fail closed with `DATABASE_REQUIRED`. PostgreSQL/PostGIS cannot be bundled and must be installed separately for those features. When PostgreSQL is reachable, on start `--sandbox` creates and seeds the local `tilbit_v9_sandbox` database.
 
 ## MCP client config (Claude Desktop / Cursor)
 

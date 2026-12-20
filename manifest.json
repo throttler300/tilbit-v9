@@ -2,9 +2,9 @@
   "manifest_version": "0.4",
   "name": "tilbit-v9",
   "display_name": "Tilbit v9",
-  "version": "0.1.1",
-  "description": "3D spatial truth (ITRF2020/ECEF) for AI agents: public layers, encrypted storage, revocable slices. Requires a local PostgreSQL 17 + PostGIS 3 database (not bundled).",
-  "long_description": "Tilbit v9 runs locally as a stdio MCP server backed by a local PostgreSQL 17 + PostGIS 3 database reachable by the local OS user (peer/trust auth or PG* environment variables). The bundle does not include PostgreSQL or PostGIS; install them first (Debian/Ubuntu: sudo apt-get install postgresql-17 postgresql-17-postgis-3). On start with --sandbox the server creates and seeds the local tilbit_v9_sandbox database. Python dependencies are installed by the uv runtime from pyproject.toml. There is no hosted endpoint.",
+  "version": "0.1.2",
+  "description": "3D spatial truth (ITRF2020/ECEF) for AI agents: public layers, encrypted storage, revocable slices. Public queries run without PostgreSQL; ingest, share, revoke, credits, bounties, exhaust, and lazy LiDAR need PostgreSQL 17 + PostGIS.",
+  "long_description": "Tilbit v9 runs locally as a stdio MCP server. A public query (query_spatial_truth over the 6 public sandbox layers) can run without PostgreSQL: if a local PostgreSQL 17 database is not installed or not reachable, the server starts a no-database public read fallback. Private ingest and encryption, sharing, revocation, credits, bounties, exhaust publishing, and lazy LiDAR hydration still need a local PostgreSQL 17 + PostGIS 3 database reachable by the local OS user (peer/trust auth or PG* environment variables); those tools fail closed with DATABASE_REQUIRED in the fallback. PostgreSQL/PostGIS are not bundled (Debian/Ubuntu: sudo apt-get install postgresql-17 postgresql-17-postgis-3). When PostgreSQL is reachable, on start with --sandbox the server creates and seeds the local tilbit_v9_sandbox database. Python dependencies are installed by the uv runtime from pyproject.toml. There is no hosted endpoint.",
   "author": {
     "name": "throttler300",
     "url": "https://github.com/throttler300"
