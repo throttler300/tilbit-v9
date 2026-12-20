@@ -406,3 +406,27 @@ class TilbitClient:
             min_demand=min_demand,
             limit=limit,
         )
+
+def query_public_spatial_truth(
+    *,
+    bbox: tuple[float, float, float, float] = (-92.82, 42.88, -92.78, 42.91),
+    account_id: str = "my-agent",
+    layers: list[str] | None = None,
+    view: str | None = None,
+) -> dict[str, Any]:
+    """Return the 6 public sandbox layers without a PostgreSQL connection.
+
+    This is the Python SDK path for the same no-database public read fallback
+    used by the MCP server and by ``python -m tilbit_v9.public_query``.
+    It never connects to PostgreSQL. Private ingest, sharing, and revocation
+    still require ``TilbitClient`` and a local PostgreSQL 17 + PostGIS database.
+    """
+    from tilbit_v9.no_db_public import NoDatabasePublicClient
+
+    return NoDatabasePublicClient().query_spatial_truth(
+        bbox=bbox,
+        account_id=account_id,
+        layers=layers,
+        view=view,
+    )
+

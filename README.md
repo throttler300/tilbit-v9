@@ -20,7 +20,15 @@ Pick your own area or account label:
 .venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --account my-agent
 ```
 
-This command never connects to PostgreSQL, so it works even when PostgreSQL is not installed. Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
+This command never connects to PostgreSQL, so it works even when PostgreSQL is not installed.
+
+From Python, the same public result needs no database connection:
+
+```python
+from tilbit_v9.sdk import query_public_spatial_truth
+print(query_public_spatial_truth())
+```
+ Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
 
 Tilbit gives AI agents and developers accurate, queryable **3D physical truth** about real places — elevation, obstacles, airspace, soils, floodplains, parcels, roads and utilities — addressed in open **ITRF2020 / ECEF (X, Y, Z)** coordinates instead of flat map tiles. It runs locally as a **Model Context Protocol (MCP)** server over stdio, plus a minimal **Python SDK**, backed by a local PostgreSQL 17 + PostGIS database.
 
