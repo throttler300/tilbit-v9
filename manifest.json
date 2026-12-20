@@ -1,0 +1,45 @@
+{
+  "manifest_version": "0.4",
+  "name": "tilbit-v9",
+  "display_name": "Tilbit v9",
+  "version": "0.1.1",
+  "description": "3D spatial truth (ITRF2020/ECEF) for AI agents: public layers, encrypted storage, revocable slices. Requires a local PostgreSQL 17 + PostGIS 3 database (not bundled).",
+  "long_description": "Tilbit v9 runs locally as a stdio MCP server backed by a local PostgreSQL 17 + PostGIS 3 database reachable by the local OS user (peer/trust auth or PG* environment variables). The bundle does not include PostgreSQL or PostGIS; install them first (Debian/Ubuntu: sudo apt-get install postgresql-17 postgresql-17-postgis-3). On start with --sandbox the server creates and seeds the local tilbit_v9_sandbox database. Python dependencies are installed by the uv runtime from pyproject.toml. There is no hosted endpoint.",
+  "author": {
+    "name": "throttler300",
+    "url": "https://github.com/throttler300"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/throttler300/tilbit-v9"
+  },
+  "homepage": "https://github.com/throttler300/tilbit-v9",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/tilbit_v9/mcp_server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "python", "-m", "tilbit_v9.mcp_server", "--sandbox"],
+      "env": {
+        "PROJ_NETWORK": "OFF",
+        "TILBIT_PUBLIC_FEED_MODE": "live"
+      }
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "linux", "win32"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  },
+  "tools": [
+    {"name": "query_spatial_truth"},
+    {"name": "ingest_spatial_file"},
+    {"name": "share_3d_slice"},
+    {"name": "revoke_access"},
+    {"name": "get_credit_status"},
+    {"name": "publish_exhaust"},
+    {"name": "get_coverage_bounties"}
+  ],
+  "keywords": ["spatial", "3d", "ecef", "gis", "lidar"]
+}

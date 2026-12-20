@@ -1,0 +1,44 @@
+name: Publish to MCP Registry
+
+# Publishes server.json to the official MCP Registry using GitHub Actions OIDC.
+# No stored secrets and no interactive login are required.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.7/mcp-publisher_linux_amd64.tar.gz" -o mcp-publisher.tar.gz
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher --version
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+      - name: Verify MCPB asset matches fileSha256
+        run: |
+          url=$(python3 -c 'import json;print(json.load(open("server.json"))["packages"][0]["identifier"])')
+          want=$(python3 -c 'import json;print(json.load(open("server.json"))["packages"][0]["fileSha256"])')
+          curl -fsSL "$url" -o bundle.mcpb
+          got=$(sha256sum bundle.mcpb | cut -d' ' -f1)
+          echo "asset=$url"
+          echo "expected=$want"
+          echo "actual=$got"
+          test "$want" = "$got"
+
+      - name: Login to MCP Registry (GitHub OIDC)
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish
+        run: ./mcp-publisher publish

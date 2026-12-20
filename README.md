@@ -50,6 +50,12 @@ Call `query_spatial_truth` with just a `bbox` (optionally any `account_id`, UUID
 
 Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omit `--sandbox` (optionally pass `--dbname NAME`) to attach to an existing, already-migrated database without dropping it.
 
+## MCPB bundle (GitHub release)
+
+Each GitHub release attaches `tilbit-v9-mcp.mcpb`, an MCP Bundle of this server (listed in the official MCP Registry as `io.github.throttler300/tilbit-v9`). The bundle uses the MCPB `uv` runtime, which installs the Python dependencies from `pyproject.toml`.
+
+The bundle is **not** zero-dependency: it still requires **Python 3.12+** (provided by `uv`) and a **local PostgreSQL 17 + PostGIS 3** database reachable by the local OS user. PostgreSQL/PostGIS cannot be bundled and must be installed separately. On start, `--sandbox` creates and seeds the local `tilbit_v9_sandbox` database.
+
 ## MCP client config (Claude Desktop / Cursor)
 
 Use an absolute path to the cloned repo's virtualenv Python. Ready-made files are in `templates/`.

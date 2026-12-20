@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+proj_grids/*.tif
+.git/
+uv.lock
+server.json
+tests/
