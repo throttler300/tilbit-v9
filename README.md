@@ -28,7 +28,8 @@ From Python, the same public result needs no database connection:
 from tilbit_v9.sdk import query_public_spatial_truth
 print(query_public_spatial_truth())
 ```
- Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
+
+Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
 
 Tilbit gives AI agents and developers accurate, queryable **3D physical truth** about real places — elevation, obstacles, airspace, soils, floodplains, parcels, roads and utilities — addressed in open **ITRF2020 / ECEF (X, Y, Z)** coordinates instead of flat map tiles. It runs locally as a **Model Context Protocol (MCP)** server over stdio, plus a minimal **Python SDK**, backed by a local PostgreSQL 17 + PostGIS database.
 
