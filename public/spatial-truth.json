@@ -1,0 +1,152 @@
+{
+  "bbox": [
+    -92.82,
+    42.88,
+    -92.78,
+    42.91
+  ],
+  "view": null,
+  "tier_a_layers": {
+    "faa_airspace_obstacles": [
+      {
+        "feature_id": "faa-ia-obs-001",
+        "feature_type": "guyed_tower",
+        "lon_deg": -92.8012,
+        "lat_deg": 42.8934,
+        "h_ellip_m": 312.5,
+        "height_agl_m": 61.0,
+        "advisory_only": true,
+        "disclaimer": "NON-NAVIGATION ADVISORY ONLY; verify visually before flight.",
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228727.0738,
+        "y_ecef_m": -4674658.3069,
+        "z_ecef_m": 4319045.985,
+        "morton_114": "65k6eh1m1722at62ejts5jk",
+        "tile_id": "T174_265"
+      },
+      {
+        "feature_id": "faa-ia-obs-002",
+        "feature_type": "grain_leg_elevator",
+        "lon_deg": -92.7965,
+        "lat_deg": 42.8961,
+        "h_ellip_m": 304.2,
+        "height_agl_m": 38.4,
+        "advisory_only": true,
+        "disclaimer": "NON-NAVIGATION ADVISORY ONLY; verify visually before flight.",
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228333.3508,
+        "y_ecef_m": -4674467.055,
+        "z_ecef_m": 4319260.0874,
+        "morton_114": "65k6eh1m1sr4pmhc4haf7hg",
+        "tile_id": "T174_265"
+      }
+    ],
+    "usda_ssurgo_soils": [
+      {
+        "feature_id": "ssurgo-ia-012-138B",
+        "map_unit": "138B",
+        "soil_name": "Clarion loam, 2 to 6 percent slopes",
+        "drainage_class": "well_drained",
+        "lon_deg": -92.805,
+        "lat_deg": 42.891,
+        "h_ellip_m": 298.0,
+        "advisory_only": false,
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -229045.4693,
+        "y_ecef_m": -4674813.7732,
+        "z_ecef_m": 4318840.7731,
+        "morton_114": "65k67ljv5iqianjlflf7uaq",
+        "tile_id": "T174_265"
+      }
+    ],
+    "fema_floodplains": [
+      {
+        "feature_id": "fema-ia-shellrock-ae",
+        "flood_zone": "AE",
+        "waterbody": "Shell Rock River",
+        "base_flood_elev_m": 289.4,
+        "lon_deg": -92.798,
+        "lat_deg": 42.8902,
+        "h_ellip_m": 289.4,
+        "advisory_only": true,
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228476.9766,
+        "y_ecef_m": -4674895.8455,
+        "z_ecef_m": 4318769.8041,
+        "morton_114": "65k6eh1m1gh1c2rh930jf26",
+        "tile_id": "T174_265"
+      }
+    ],
+    "public_parcels": [
+      {
+        "feature_id": "parcel-butler-t93n-r17w-s12",
+        "county": "Butler, IA",
+        "plss": "T93N R17W SEC 12 NE1/4",
+        "acres": 158.4,
+        "lon_deg": -92.803,
+        "lat_deg": 42.894,
+        "h_ellip_m": 299.1,
+        "advisory_only": false,
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228871.2337,
+        "y_ecef_m": -4674595.998,
+        "z_ecef_m": 4319085.699,
+        "morton_114": "65k6eh1m1571mp67a7b8tuo",
+        "tile_id": "T174_265"
+      }
+    ],
+    "public_roads_utilities": [
+      {
+        "feature_id": "util-ia-69kv-line-01",
+        "corridor_type": "overhead_transmission_69kv",
+        "clearance_m": 11.2,
+        "lon_deg": -92.8001,
+        "lat_deg": 42.892,
+        "h_ellip_m": 301.8,
+        "advisory_only": true,
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228642.1153,
+        "y_ecef_m": -4674760.6021,
+        "z_ecef_m": 4318924.7532,
+        "morton_114": "65k6eh1m12nftb413ub7nnc",
+        "tile_id": "T174_265"
+      }
+    ],
+    "coarse_elevation_ned": [
+      {
+        "feature_id": "ned10m-ia-greene-center",
+        "resolution_m": 10.0,
+        "lon_deg": -92.8,
+        "lat_deg": 42.893,
+        "h_ellip_m": 297.6,
+        "advisory_only": false,
+        "crs": "ITRF2020",
+        "epsg": 9988,
+        "x_ecef_m": -228630.1122,
+        "y_ecef_m": -4674682.4034,
+        "z_ecef_m": 4319003.2869,
+        "morton_114": "65k6eh1m1788cemr0hcrmv2",
+        "tile_id": "T174_265"
+      }
+    ]
+  },
+  "tier_b_lidar": null,
+  "royalty_accrual": null,
+  "credit_status": {
+    "account_id": "879bdaef-14d1-5823-97be-777f39b1cbcd",
+    "free_pub_queries_used": 1,
+    "free_pub_query_cap": 50000,
+    "verified_uploads_count": 0,
+    "earned_enc_storage_bytes": 0,
+    "rate_limit_tier": "FREE_SANDBOX",
+    "rate_limit_qpm": 60
+  },
+  "backend": "no_database_public_fallback",
+  "note": "Public Iowa sandbox fixture result. No install, no PostgreSQL, no MCP client. This file is a fixed default bounding box, not a live query service."
+}

@@ -1,3 +1,11 @@
+## Get the public result with one URL (no install)
+
+The default Greene, Iowa sandbox query is published as JSON:
+
+https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/spatial-truth.json
+
+That URL returns the 6 public sandbox layers in ITRF2020/ECEF. It is the fixed default bounding box, not a hosted query service for arbitrary areas.
+
 # Tilbit v9 — MCP Server + Python SDK for 3D Spatial Truth
 
 ## Try it in one command (free, no PostgreSQL, no MCP client)
