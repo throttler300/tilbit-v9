@@ -7,22 +7,16 @@
     "url": "https://github.com/throttler300/tilbit-v9",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
-      "registryType": "pypi",
-      "identifier": "tilbit-v9",
-      "version": "0.1.0",
+      "registryType": "mcpb",
+      "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.1.1/tilbit-v9-mcp.mcpb",
+      "version": "0.1.1",
+      "fileSha256": "e9c15aba51bba3a1547c72ca2a1523e19c18a36fb8c118affe95edde0545be59",
       "transport": {
         "type": "stdio"
-      },
-      "packageArguments": [
-        {
-          "type": "named",
-          "name": "--sandbox",
-          "description": "Create and seed the local tilbit_v9_sandbox PostgreSQL 17 + PostGIS database on start"
-        }
-      ]
+      }
     }
   ]
 }
