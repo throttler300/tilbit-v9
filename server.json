@@ -7,13 +7,13 @@
     "url": "https://github.com/throttler300/tilbit-v9",
     "source": "github"
   },
-  "version": "0.1.2",
+  "version": "0.1.3",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.1.2/tilbit-v9-mcp.mcpb",
-      "version": "0.1.2",
-      "fileSha256": "f33d28d48ddc584f62bc0722fde99667b840ae980aeedf7859960369bc5e0d68",
+      "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.1.3/tilbit-v9-mcp.mcpb",
+      "version": "0.1.3",
+      "fileSha256": "9050169642e20ac9b059a45510a34c41b7deed21efad900c795a01b7b2f92f82",
       "transport": {
         "type": "stdio"
       }
