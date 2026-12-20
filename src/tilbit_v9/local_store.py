@@ -108,6 +108,32 @@ def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+
+def _record_layer(record: dict[str, Any]) -> str | None:
+    props = record.get("properties") or {}
+    for key in ("layer", "layer_id", "target_layer_id"):
+        value = props.get(key)
+        if value:
+            return str(value)
+    for key in ("layer", "layer_id", "target_layer_id"):
+        value = record.get(key)
+        if value:
+            return str(value)
+    return None
+
+
+def _apply_view(records: list[dict[str, Any]], view: str | None) -> list[dict[str, Any]]:
+    """Keep only records whose layer is in the named view preset. No view returns all."""
+    if view is None:
+        return records
+    from tilbit_v9.sdk import VIEW_PRESET_LAYERS
+
+    if view not in VIEW_PRESET_LAYERS:
+        raise LocalStoreError(f"UNKNOWN_VIEW: {view!r}")
+    allowed = set(VIEW_PRESET_LAYERS[view])
+    return [rec for rec in records if _record_layer(rec) in allowed]
+
+
 class LocalFileStore:
     """File-backed encrypted spatial record store with grant/revoke."""
 
@@ -318,11 +344,17 @@ class LocalFileStore:
             expected_file_id=rec["file_id"],
         )
 
-    def read_own_record(self, *, record_id: str, owner_account_id: str) -> dict[str, Any]:
+    def read_own_record(self, *, record_id: str, owner_account_id: str, view: str | None = None) -> dict[str, Any]:
         rec = self._load_record(record_id)
         if rec["owner_id"] != canonical_account_id(owner_account_id):
             raise LocalStoreError("OWNER_MISMATCH: record is owned by another account")
-        return {**self._decrypt_record(rec, self._owner_dek(rec)), "backend": BACKEND}
+        plain = {**self._decrypt_record(rec, self._owner_dek(rec)), "backend": BACKEND}
+        if view is None:
+            return plain
+        kept = _apply_view([plain], view)
+        if not kept:
+            return {"record_id": record_id, "view": view, "records": [], "backend": BACKEND}
+        return {**kept[0], "view": view}
 
     # ------------------------------------------------------------------ share
     def share_records(
@@ -397,6 +429,7 @@ class LocalFileStore:
         grant_id: str,
         grant_kek_b64: str | None = None,
         grantee_account_id: str | None = None,
+        view: str | None = None,
     ) -> dict[str, Any]:
         """Decrypt the granted records. Fails closed if revoked, expired, or wrong key.
 
@@ -442,12 +475,16 @@ class LocalFileStore:
             except Exception as exc:  # noqa: BLE001
                 raise LocalStoreError("GRANT_KEY_INVALID: capability cannot unwrap this grant") from exc
             records.append(self._decrypt_record(rec, dek))
-        return {
+        filtered = _apply_view(records, view)
+        out = {
             "grant_id": grant["grant_id"],
             "dataset_id": grant["dataset_id"],
-            "records": records,
+            "records": filtered,
             "backend": BACKEND,
         }
+        if view is not None:
+            out["view"] = view
+        return out
 
     # ------------------------------------------------------------------ revoke
     def revoke_grant(
@@ -567,6 +604,7 @@ class LocalFileStoreMCPAdapter:
         grant_id: str | None = None,
         grant_kek_b64: str | None = None,
         grantee_account_id: str | None = None,
+        view: str | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         if not grant_id:
@@ -575,7 +613,10 @@ class LocalFileStoreMCPAdapter:
                 "from share_3d_slice grant_capability"
             )
         return self.store.read_with_grant(
-            grant_id=grant_id, grant_kek_b64=grant_kek_b64, grantee_account_id=grantee_account_id
+            grant_id=grant_id,
+            grant_kek_b64=grant_kek_b64,
+            grantee_account_id=grantee_account_id,
+            view=view,
         )
 
     def revoke_access(self, *, dataset_id: str, grant_id: str) -> dict[str, Any]:

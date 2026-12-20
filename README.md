@@ -281,3 +281,30 @@ Natural Earth ports, public domain, from nvkelso/natural-earth-vector: https://r
 Natural Earth airports, public domain, from nvkelso/natural-earth-vector: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/natural-earth-airports.json
 
 OurAirports large airports, Unlicense, from davidmegginson/ourairports-data. IATA/ICAO code fields are omitted because datasets/airport-codes flags those code-list reuse terms as unclear: https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/ourairports-large-airports.json
+
+## Plugin command, view filters, and MCP store tools
+
+These commands run from the repository root. `PYTHONPATH=src` makes Python load this checkout, not another installed copy.
+
+Plugin command. It runs read, write, encrypt, share, filtered read, revoke, and the fail-closed check, and prints JSON:
+
+```bash
+PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.plugin_demo --view drone_hazards
+```
+
+View filters on the no-PostgreSQL public query. Each `--view` returns only that preset's layers: `drone_hazards` is `faa_airspace_obstacles` and `public_roads_utilities`; `as_applied_audit` is `public_parcels`, `usda_ssurgo_soils`, and `fema_floodplains`; `elevation_profile` is `coarse_elevation_ned`. A Chicago box also returns the copied Natural Earth and OurAirports records under `open_layers`, with each record's source file and license.
+
+```bash
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view drone_hazards --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view as_applied_audit --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view elevation_profile --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -87.92 41.78 -87.55 42.00 --compact
+```
+
+MCP store tools when PostgreSQL is unreachable. This starts the stdio server and calls `ingest_spatial_file`:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ingest_spatial_file","arguments":{"dataset_id":"readme-demo","owner_account_id":"owner","job_payload":{"lon":-87.6298,"lat":41.8781,"properties":{"layer":"faa_airspace_obstacles"}}}}}' | PGHOST=/nonexistent-tilbit-pg-socket TILBIT_LOCAL_STORE=/tmp/tilbit-readme-store PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.mcp_server
+```
+
+The same server accepts `share_3d_slice`, `read_shared_slice`, `revoke_access`, and `query_spatial_truth` with a `view`. With PostgreSQL unreachable, credits, bounties, exhaust, and lazy LiDAR still return `DATABASE_REQUIRED`.

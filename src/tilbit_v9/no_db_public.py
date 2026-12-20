@@ -15,6 +15,9 @@ credits, bounties, exhaust publishing, LiDAR hydration cache) fails closed with
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 
 from typing import Any
 
@@ -36,6 +39,48 @@ DATABASE_REQUIRED_MESSAGE = (
 
 class DatabaseRequiredError(RuntimeError):
     """Raised (fail closed) when a tool needs the full local PostgreSQL database."""
+
+
+
+_OPEN_DATASETS = (
+    ("natural_earth_places", "public/natural-earth-places.json"),
+    ("natural_earth_ports", "public/natural-earth-ports.json"),
+    ("natural_earth_airports", "public/natural-earth-airports.json"),
+    ("ourairports_large_airports", "public/ourairports-large-airports.json"),
+)
+
+
+def _public_dir() -> Path:
+    return Path(__file__).resolve().parents[2] / "public"
+
+
+def _open_layers_for_bbox(bbox: tuple[float, float, float, float]) -> dict[str, Any]:
+    """Return copied public-domain datasets whose points fall inside bbox."""
+    bw, bs, be, bn = bbox
+    sources = json.loads((_public_dir() / "ingested-sources.json").read_text())
+    by_file = {item["file"]: item for item in sources.get("datasets", [])}
+    out: dict[str, Any] = {}
+    for layer_id, rel in _OPEN_DATASETS:
+        path = _public_dir().parent / rel
+        doc = json.loads(path.read_text())
+        meta = by_file.get(rel, {})
+        records = []
+        for rec in doc.get("records", []):
+            lon = float(rec["lon_deg"])
+            lat = float(rec["lat_deg"])
+            if bw <= lon <= be and bs <= lat <= bn:
+                item = dict(rec)
+                item["source_file"] = meta.get("source_file") or doc.get("source_file") or rel
+                item["license"] = meta.get("license") or doc.get("license")
+                item["source_repo"] = meta.get("source_repo") or doc.get("source_repo")
+                records.append(item)
+        out[layer_id] = {
+            "records": records,
+            "source_file": meta.get("source_file") or doc.get("source_file") or rel,
+            "license": meta.get("license") or doc.get("license"),
+            "copied_file": rel,
+        }
+    return out
 
 
 class NoDatabasePublicClient:
@@ -96,6 +141,7 @@ class NoDatabasePublicClient:
             "bbox": list(bbox),
             "view": view,
             "tier_a_layers": tier_a,
+            "open_layers": _open_layers_for_bbox(bbox),
             "tier_b_lidar": None,
             "royalty_accrual": None,
             "credit_status": asdict_credit(canon, used, cap),

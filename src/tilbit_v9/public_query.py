@@ -18,6 +18,7 @@ import sys
 from typing import Sequence
 
 from tilbit_v9.no_db_public import NoDatabasePublicClient
+from tilbit_v9.sdk import VIEW_PRESET_LAYERS
 
 DEFAULT_BBOX = (-92.82, 42.88, -92.78, 42.91)  # Greene, Iowa sandbox
 DEFAULT_ACCOUNT = "my-agent"
@@ -40,6 +41,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Bounding box in degrees, WGS84/ITRF lon/lat order. Default: Greene, Iowa sandbox.",
     )
     p.add_argument("--account", default=DEFAULT_ACCOUNT, help="Account label (default: my-agent).")
+    p.add_argument(
+        "--view",
+        choices=sorted(VIEW_PRESET_LAYERS),
+        default=None,
+        help="View preset: drone_hazards, as_applied_audit, or elevation_profile. Default: all public layers.",
+    )
     p.add_argument("--compact", action="store_true", help="Print compact single-line JSON.")
     return p
 
@@ -51,7 +58,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("error: --bbox must satisfy WEST < EAST and SOUTH < NORTH", file=sys.stderr)
         return 2
     result = NoDatabasePublicClient().query_spatial_truth(
-        bbox=(west, south, east, north), account_id=args.account
+        bbox=(west, south, east, north), account_id=args.account, view=args.view
     )
     json.dump(result, sys.stdout, indent=None if args.compact else 2, sort_keys=False, default=str)
     sys.stdout.write("\n")
