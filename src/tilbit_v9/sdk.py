@@ -430,3 +430,17 @@ def query_public_spatial_truth(
         view=view,
     )
 
+
+
+def local_file_store(root: str | None = None):
+    """Return a LocalFileStore: write, encrypt, share, decrypt and revoke without PostgreSQL.
+
+    Uses the existing Tier 1 row-envelope crypto. Default root is $TILBIT_LOCAL_STORE or
+    ~/.tilbit-v9/local-store. See ``python -m tilbit_v9.local_store --help``.
+    """
+    from tilbit_v9.local_store import LocalFileStore
+
+    return LocalFileStore(root)
+
+
+from tilbit_v9.local_store import LocalFileStore  # noqa: E402  (SDK re-export)

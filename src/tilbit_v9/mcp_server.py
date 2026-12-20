@@ -22,7 +22,6 @@ from typing import Any
 from tilbit_v9.sdk import TilbitClient
 from tilbit_v9.tier2.growth_expansion import QuotaExpansionGateError
 from tilbit_v9.tier1.db import apply_migrations, connect, recreate_database
-from tilbit_v9.no_db_public import NoDatabasePublicClient
 
 import psycopg
 
@@ -97,6 +96,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "ttl_sec": {"type": "integer", "default": 3600},
             },
             "required": ["dataset_id", "grantee_account_id"],
+        },
+    },
+    {
+        "name": "read_shared_slice",
+        "description": (
+            "Decrypt a shared encrypted slice/record with a grant. With PostgreSQL this is the "
+            "DatasetKeyGate read (dataset_id, file_id, dek_id, upload_id, attempt_id, grantee_account_id, "
+            "grant_id). Without PostgreSQL it reads the local file store with grant_id from "
+            "share_3d_slice; a revoked grant fails closed with GRANT_REVOKED."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grant_id": {"type": "string"},
+                "grantee_account_id": {"type": "string"},
+                "dataset_id": {"type": "string"},
+                "file_id": {"type": "string"},
+                "dek_id": {"type": "string"},
+                "upload_id": {"type": "string"},
+                "attempt_id": {"type": "string"},
+                "slice_uri": {"type": "string"},
+                "grant_kek_b64": {"type": "string"},
+            },
         },
     },
     {
@@ -259,6 +281,13 @@ class TilbitMCPServer:
                 allowed_classes=args.get("allowed_classes") or ["A"],
                 ttl_sec=int(args.get("ttl_sec", 3600)),
             )
+        if tool_name == "read_shared_slice":
+            if hasattr(self.client, "read_shared_slice"):
+                call_args = dict(args)
+                if isinstance(self.client, TilbitClient):
+                    call_args.pop("grant_kek_b64", None)
+                return self.client.read_shared_slice(**call_args)
+            raise ValueError("read_shared_slice is not supported by this backend")
         if tool_name == "revoke_access":
             return self.client.revoke_access(
                 dataset_id=args["dataset_id"],
@@ -339,11 +368,15 @@ def build_client(dbname: str, *, sandbox: bool) -> Any:
             raise
         sys.stderr.write(
             "tilbit-v9: PostgreSQL not reachable; starting no-database public read fallback "
-            "(query_spatial_truth over public sandbox layers only; ingest/share/revoke and "
-            "other stateful tools fail closed until PostgreSQL 17 + PostGIS is available).\n"
+            "(query_spatial_truth over public sandbox layers; ingest_spatial_file, share_3d_slice, "
+            "read_shared_slice and revoke_access use the local file store at $TILBIT_LOCAL_STORE "
+            "or ~/.tilbit-v9/local-store; credits, bounties, exhaust and lazy LiDAR still fail "
+            "closed with DATABASE_REQUIRED).\n"
         )
         sys.stderr.flush()
-        return NoDatabasePublicClient()
+        from tilbit_v9.local_store import LocalFileStoreMCPAdapter
+
+        return LocalFileStoreMCPAdapter()
 
 
 def main(argv: list[str] | None = None) -> int:

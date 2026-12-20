@@ -49,6 +49,21 @@ from tilbit_v9.sdk import query_public_spatial_truth
 print(query_public_spatial_truth())
 ```
 
+Without PostgreSQL, a platform or agent can still **write, encrypt, share, decrypt and revoke** spatial point records in a local file store (no paid host). It uses the existing Tier 1 row-envelope crypto (AES-256-GCM `encrypt_row_envelope`, `wrap_dek_local`). Records are Class A or B; Class C stays an overlay and is rejected.
+
+```bash
+export TILBIT_LOCAL_STORE=$HOME/.tilbit-v9/local-store   # optional; this is the default
+.venv/bin/python -m tilbit_v9.local_store read-public
+.venv/bin/python -m tilbit_v9.local_store write --dataset farm --owner alice --lon -93.65 --lat 42.03 --h 300 --props '{"crop":"corn"}'
+.venv/bin/python -m tilbit_v9.local_store share --dataset farm --grantee bob     # prints grant_id
+.venv/bin/python -m tilbit_v9.local_store decrypt --grant <grant_id> --grantee bob
+.venv/bin/python -m tilbit_v9.local_store revoke --grant <grant_id> --dataset farm
+.venv/bin/python -m tilbit_v9.local_store decrypt --grant <grant_id> --grantee bob   # fails: GRANT_REVOKED
+.venv/bin/python -m tilbit_v9.local_store roundtrip    # runs all of the above and prints roundtrip_pass
+```
+
+The same store is available in Python as `tilbit_v9.sdk.LocalFileStore` (`write_spatial_record`, `share_records`, `read_with_grant`, `revoke_grant`, `read_own_record`). When the MCP server starts and PostgreSQL is not reachable, `ingest_spatial_file` (job_payload with `lon`, `lat`, optional `h_m`, `properties`, `data_class`), `share_3d_slice`, `read_shared_slice` (grant_id) and `revoke_access` use this local file store instead of failing with `DATABASE_REQUIRED`. The grant is the `grant_id`; the per-grant key stays in the store, and revocation deletes it, so a later decrypt with that grant fails. Limits: revocation is enforced by this store and cannot erase plaintext a grantee already decrypted and copied before revocation; anyone holding the store's `master.kek` (the owner) can always decrypt. The full PostgreSQL path (multi-record file ingest, credits, bounties, exhaust publishing, LiDAR hydration) is unchanged and is still used whenever PostgreSQL is reachable.
+
 Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
 
 Tilbit gives AI agents and developers accurate, queryable **3D physical truth** about real places — elevation, obstacles, airspace, soils, floodplains, parcels, roads and utilities — addressed in open **ITRF2020 / ECEF (X, Y, Z)** coordinates instead of flat map tiles. It runs locally as a **Model Context Protocol (MCP)** server over stdio, plus a minimal **Python SDK**, backed by a local PostgreSQL 17 + PostGIS database.
@@ -100,7 +115,7 @@ Start the MCP server (creates and seeds the local `tilbit_v9_sandbox` database, 
 
 Call `query_spatial_truth` with just a `bbox` (optionally any `account_id`, UUID or plain label). A brand-new account is created automatically on its first public query as a free-tier account inside the free public query cap; it gets no private storage or paid quota until it contributes verified data.
 
-**No PostgreSQL installed?** Run the same command. If PostgreSQL is not reachable, the server prints a notice to stderr and serves `query_spatial_truth` from the same deterministic public Iowa sandbox fixtures, normalized to the same ITRF2020 ECEF coordinates and 114-bit Morton keys as the seeded database. In that fallback, `ingest_spatial_file`, `share_3d_slice`, `revoke_access`, `publish_exhaust`, `get_credit_status`, `get_coverage_bounties`, and `query_spatial_truth` with `lazy_hydrate_lidar=true` fail closed with a `DATABASE_REQUIRED` error saying the full local PostgreSQL 17 + PostGIS database is required. Fallback results carry `"backend": "no_database_public_fallback"`, and fallback query counts are kept in memory for that process only. When PostgreSQL is reachable, behavior is unchanged. If PostgreSQL is reachable but the requested database does not exist, the server still reports that error instead of falling back.
+**No PostgreSQL installed?** Run the same command. If PostgreSQL is not reachable, the server prints a notice to stderr and serves `query_spatial_truth` from the same deterministic public Iowa sandbox fixtures, normalized to the same ITRF2020 ECEF coordinates and 114-bit Morton keys as the seeded database. In that fallback, `ingest_spatial_file`, `share_3d_slice`, `read_shared_slice` and `revoke_access` use the local file store described above, while `publish_exhaust`, `get_credit_status`, `get_coverage_bounties`, and `query_spatial_truth` with `lazy_hydrate_lidar=true` fail closed with a `DATABASE_REQUIRED` error saying the full local PostgreSQL 17 + PostGIS database is required. Fallback results carry `"backend": "no_database_public_fallback"`, and fallback query counts are kept in memory for that process only. When PostgreSQL is reachable, behavior is unchanged. If PostgreSQL is reachable but the requested database does not exist, the server still reports that error instead of falling back.
 
 Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omit `--sandbox` (optionally pass `--dbname NAME`) to attach to an existing, already-migrated database without dropping it.
 

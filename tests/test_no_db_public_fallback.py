@@ -72,9 +72,6 @@ def test_no_postgres_initialize_and_query_returns_public_layers() -> None:
 @pytest.mark.parametrize(
     "tool,args",
     [
-        ("ingest_spatial_file", {"dataset_id": "d", "owner_account_id": "o", "job_payload": {}}),
-        ("share_3d_slice", {"dataset_id": "d", "grantee_account_id": "g"}),
-        ("revoke_access", {"dataset_id": "d", "grant_id": "g"}),
         ("publish_exhaust", {"dataset_id": "d", "owner_account_id": "o", "job_payload": {}}),
         ("get_credit_status", {"account_id": "a"}),
         ("get_coverage_bounties", {}),
@@ -128,3 +125,7 @@ def test_reachable_postgres_missing_database_does_not_fall_back() -> None:
     assert rc != 0
     assert "does not exist" in stderr
     assert "no-database public read fallback" not in stderr
+
+
+# ingest_spatial_file, share_3d_slice and revoke_access no longer fail closed without
+# PostgreSQL: they use the local file store (tests/test_local_file_store.py).

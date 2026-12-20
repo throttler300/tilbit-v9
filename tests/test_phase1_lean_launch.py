@@ -292,6 +292,7 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
         "query_spatial_truth",
         "ingest_spatial_file",
         "share_3d_slice",
+        "read_shared_slice",
         "revoke_access",
         "get_credit_status",
         "publish_exhaust",
