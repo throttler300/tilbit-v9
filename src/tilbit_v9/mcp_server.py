@@ -177,6 +177,30 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 
+# Step 61: listed only by the no-PostgreSQL fallback, so the PostgreSQL tool list is unchanged.
+FALLBACK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "submit_public_dataset",
+        "description": (
+            "Contribution intake: submit a public dataset file (GeoJSON) with its source and license. "
+            "Submissions without a source or license are rejected and not stored. Accepted submissions "
+            "are normalized to ITRF2020 ECEF and stored as vis=pub with the contributor id. "
+            "Works without PostgreSQL."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the submitted GeoJSON file."},
+                "source": {"type": "string", "description": "Where the dataset came from (required)."},
+                "license": {"type": "string", "description": "License of the dataset (required)."},
+                "contributor_id": {"type": "string", "description": "Contributor attribution (required to store as vis=pub)."},
+            },
+            "required": ["path", "source", "license"],
+        },
+    },
+]
+
+
 class TilbitMCPServer:
     """In-process and stdio JSON-RPC 2.0 MCP server backed by TilbitClient."""
 
@@ -208,10 +232,13 @@ class TilbitMCPServer:
                 return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
             if method == "tools/list":
+                tools = TOOL_DEFINITIONS
+                if not isinstance(self.client, TilbitClient):
+                    tools = TOOL_DEFINITIONS + FALLBACK_TOOL_DEFINITIONS
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    "result": {"tools": TOOL_DEFINITIONS},
+                    "result": {"tools": tools},
                 }
 
             if method == "tools/call":
@@ -311,6 +338,35 @@ class TilbitMCPServer:
                 producer_pubkey_id=str(args.get("producer_pubkey_id", "pk-opaque-mcp")),
                 target_layer_id=str(args.get("target_layer_id", "faa_airspace_obstacles")),
             )
+        if tool_name == "submit_public_dataset":
+            from tilbit_v9.contribution_intake import (
+                normalize_submission_to_itrf2020,
+                store_accepted_contribution,
+                submit_public_dataset,
+            )
+
+            received = submit_public_dataset(
+                args["path"],
+                source=args.get("source"),
+                license=args.get("license"),
+                contributor_id=args.get("contributor_id"),
+            )
+            out = {
+                "submission_id": received["submission_id"],
+                "status": received["status"],
+                "source": received["source"],
+                "license": received["license"],
+                "contributor_id": received.get("contributor_id"),
+            }
+            if str(received.get("contributor_id") or "").strip():
+                normalize_submission_to_itrf2020(received["submission_id"])
+                stored = store_accepted_contribution(received["submission_id"])
+                out.update({
+                    "status": "stored",
+                    "visibility": stored["visibility"],
+                    "record_count": stored["record_count"],
+                })
+            return out
         raise ValueError(f"Unknown Tilbit MCP tool: {tool_name}")
 
     def serve_stdio(self) -> None:

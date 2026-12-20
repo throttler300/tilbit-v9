@@ -273,7 +273,7 @@ class NoDatabasePublicClient:
                 for rec in self._layers.get(lid, [])
                 if bw <= float(rec["lon_deg"]) <= be and bs <= float(rec["lat_deg"]) <= bn
             ]
-        return {
+        result = {
             "bbox": list(bbox),
             "view": view,
             "tier_a_layers": tier_a,
@@ -283,6 +283,15 @@ class NoDatabasePublicClient:
             "credit_status": asdict_credit(canon, used, cap),
             "backend": self.backend,
         }
+        # Step 60: stored vis=pub contributions inside the bbox are part of the public result.
+        from tilbit_v9.contribution_intake import public_contributions_in_bbox
+
+        result["contributions"] = public_contributions_in_bbox(tuple(bbox))  # type: ignore[arg-type]
+        # Step 63: a coarse tile with no public data logs a TILE_ONLY demand signal (zero PII).
+        from tilbit_v9.demand_signals import log_query_demand_if_uncovered
+
+        log_query_demand_if_uncovered(result, tuple(bbox))  # type: ignore[arg-type]
+        return result
 
     def ingest_spatial_file(self, **_: Any) -> dict[str, Any]:
         self._require_db("ingest_spatial_file")
