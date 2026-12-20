@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tilbit public query</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+  <h1>Tilbit public query</h1>
+  <p>Ask for a point by longitude and latitude. No install, no PostgreSQL, no paid host. Results come from live USGS elevation, FEMA flood, and USDA soil sources, converted to ITRF2020 ECEF.</p>
+  <form id="q">
+    <label>Longitude <input name="lon" value="-93.6091"></label>
+    <label>Latitude <input name="lat" value="41.5868"></label>
+    <button type="submit">Query</button>
+  </form>
+  <pre id="out">Add ?lon=-93.6091&amp;lat=41.5868 to this page URL.</pre>
+  <script>
+  const A = 6378137.0;
+  const F = 1 / 298.257222101;
+  const E2 = 2 * F - F * F;
+  function ecef(lon, lat, h) {
+    const phi = lat * Math.PI / 180;
+    const lam = lon * Math.PI / 180;
+    const s = Math.sin(phi), c = Math.cos(phi);
+    const n = A / Math.sqrt(1 - E2 * s * s);
+    return [
+      (n + h) * c * Math.cos(lam),
+      (n + h) * c * Math.sin(lam),
+      (n * (1 - E2) + h) * s
+    ];
+  }
+  function round4(n) { return Math.round(n * 10000) / 10000; }
+  async function query(lon, lat) {
+    const epqs = `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&units=Meters&wkid=4326&includeDate=True`;
+    const fema = `https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=${lon}%2C${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json`;
+    const ssurgo = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest";
+    const sql = `SELECT TOP 5 mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('point(${lon.toFixed(7)} ${lat.toFixed(7)})')) ORDER BY c.comppct_r DESC`;
+    const [elevResp, femaResp, soilResp] = await Promise.all([
+      fetch(epqs),
+      fetch(fema),
+      fetch(ssurgo, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({query: sql, format: "JSON+COLUMNNAME"})})
+    ]);
+    const elev = await elevResp.json();
+    const flood = await femaResp.json();
+    const soil = await soilResp.json();
+    const h = Number(elev.value);
+    const [x, y, z] = ecef(lon, lat, Number.isFinite(h) ? h : 0);
+    const [x0, y0, z0] = ecef(lon, lat, 0);
+    const floodFeat = (flood.features && flood.features[0] && flood.features[0].attributes) || null;
+    let soilRow = null;
+    if (soil.Table && soil.Table.length >= 2) {
+      const cols = soil.Table[0];
+      soilRow = {};
+      cols.forEach((c, i) => { soilRow[c] = soil.Table[1][i]; });
+    }
+    return {
+      backend: "no_install_live_public_query",
+      lon_deg: lon,
+      lat_deg: lat,
+      crs: "ITRF2020",
+      layers: {
+        coarse_elevation_ned: {
+          source_url: epqs,
+          elevation_m: Number.isFinite(h) ? h : null,
+          x_ecef_m: round4(x),
+          y_ecef_m: round4(y),
+          z_ecef_m: round4(z)
+        },
+        fema_floodplains: {
+          source_url: fema,
+          advisory_only: true,
+          attributes: floodFeat,
+          x_ecef_m: round4(x0),
+          y_ecef_m: round4(y0),
+          z_ecef_m: round4(z0)
+        },
+        usda_ssurgo_soils: {
+          source_url: ssurgo,
+          attributes: soilRow,
+          x_ecef_m: round4(x0),
+          y_ecef_m: round4(y0),
+          z_ecef_m: round4(z0)
+        }
+      }
+    };
+  }
+  async function run(lon, lat) {
+    const out = document.getElementById("out");
+    out.textContent = "Querying live public sources...";
+    try {
+      const result = await query(lon, lat);
+      out.textContent = JSON.stringify(result, null, 2);
+      document.title = "Tilbit public query result";
+    } catch (err) {
+      out.textContent = JSON.stringify({error: String(err)}, null, 2);
+    }
+  }
+  document.getElementById("q").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    run(Number(fd.get("lon")), Number(fd.get("lat")));
+  });
+  const params = new URLSearchParams(location.search);
+  if (params.has("lon") && params.has("lat")) {
+    const lon = Number(params.get("lon"));
+    const lat = Number(params.get("lat"));
+    document.querySelector("[name=lon]").value = String(lon);
+    document.querySelector("[name=lat]").value = String(lat);
+    run(lon, lat);
+  }
+  </script>
+</body>
+</html>
