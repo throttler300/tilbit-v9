@@ -21,6 +21,7 @@ import psycopg
 
 from tilbit_v9.tier1.crypto import tb9s_decrypt_stream
 from tilbit_v9.tier2.contribution_protocol import (
+    ensure_free_account_row,
     ContributorRoyaltyEngine,
     GiveToGetLedger,
     OneToggleExhaustEngine,
@@ -102,6 +103,9 @@ class TilbitClient:
         mode: str = "sandbox",
     ) -> dict[str, Any]:
         """Query pre-loaded vis=pub layers and optionally lazy-hydrate USGS 3DEP LiDAR."""
+        # Additive access path: brand-new accounts (UUID or plain label) are auto-provisioned
+        # on first public query as free tier with the existing default free query cap only.
+        account_id = ensure_free_account_row(self.conn, account_id=account_id)
         # Enforce Give-to-Get free query cap on unpaid queries with machine-readable 429 gate
         credit_status = None
         if paid_query_micro_usd <= 0:
@@ -197,6 +201,8 @@ class TilbitClient:
         target_layer_id: str = "faa_airspace_obstacles",
     ) -> dict[str, Any]:
         """Encrypt proprietary spatial job into vis=enc (TB9S) and optionally emit PII-stripped Class A exhaust."""
+        owner_account_id = ensure_free_account_row(self.conn, account_id=owner_account_id)
+        self._ensure_granted_dataset(dataset_id=dataset_id, owner_account_id=owner_account_id)
         res = self.exhaust.ingest_with_optional_exhaust(
             self.conn,
             dataset_id=dataset_id,
@@ -253,6 +259,7 @@ class TilbitClient:
         ttl_sec: int = 3600,
     ) -> dict[str, Any]:
         """Issue a time-bounded, spatially-scoped grant backed by DatasetKeyGate + WORM."""
+        grantee_account_id = ensure_free_account_row(self.conn, account_id=grantee_account_id)
         grant_id = str(uuid4())
         now_us = int(time.time() * 1_000_000)
         expires_at_us = now_us + int(ttl_sec) * 1_000_000 if ttl_sec > 0 else None
@@ -318,6 +325,30 @@ class TilbitClient:
             dataset_id=dataset_id,
             grant_id=grant_id,
         )
+
+    def _ensure_granted_dataset(self, *, dataset_id: str, owner_account_id: str) -> None:
+        """Create the caller's dataset row on first ingest if it does not exist yet.
+
+        Mirrors the documented quickstart defaults (Class A, visibility=granted,
+        privacy_tier=COARSE_INDEX). Existing dataset rows are never modified, and
+        ingesting into a dataset owned by another account is rejected.
+        """
+        now_us = int(time.time() * 1_000_000)
+        with self.conn.transaction():
+            self.conn.execute(
+                """
+                INSERT INTO datasets (dataset_id, owner_id, data_class, visibility, privacy_tier, created_at_us)
+                VALUES (%s::uuid, %s::uuid, 'A', 'granted', 'COARSE_INDEX', %s)
+                ON CONFLICT (dataset_id) DO NOTHING
+                """,
+                (dataset_id, owner_account_id, now_us),
+            )
+            row = self.conn.execute(
+                "SELECT owner_id::text FROM datasets WHERE dataset_id = %s::uuid",
+                (dataset_id,),
+            ).fetchone()
+        if row is not None and str(row[0]) != owner_account_id:
+            raise PermissionError(f"Dataset {dataset_id} is owned by a different account")
 
     def get_credit_status(self, *, account_id: str) -> dict[str, Any]:
         return asdict(self.credits.get_status(self.conn, account_id=account_id))

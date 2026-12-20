@@ -46,6 +46,8 @@ Start the MCP server (creates and seeds the local `tilbit_v9_sandbox` database, 
 .venv/bin/python -m tilbit_v9.mcp_server --sandbox
 ```
 
+Call `query_spatial_truth` with just a `bbox` (optionally any `account_id`, UUID or plain label). A brand-new account is created automatically on its first public query as a free-tier account inside the free public query cap; it gets no private storage or paid quota until it contributes verified data.
+
 Note: `--sandbox` recreates the `tilbit_v9_sandbox` database on every start. Omit `--sandbox` (optionally pass `--dbname NAME`) to attach to an existing, already-migrated database without dropping it.
 
 ## MCP client config (Claude Desktop / Cursor)
@@ -84,8 +86,9 @@ apply_migrations(conn)
 client = TilbitClient(conn)
 client.init_sandbox()
 
-owner_id, grantee_id, dataset_id = str(uuid4()), str(uuid4()), str(uuid4())
-# (create the accounts/dataset rows first — see templates/python_agent_quickstart.py)
+# Brand-new account ids (UUIDs or plain labels like "my-agent") are auto-provisioned
+# as free tier on first use, within the free public query cap. No manual account rows.
+owner_id, grantee_id, dataset_id = str(uuid4()), "partner-agent", str(uuid4())
 
 # 1. Query public 3D spatial truth (+ lazy-hydrate USGS 3DEP LiDAR on demand)
 truth = client.query_spatial_truth(bbox=(-92.82, 42.88, -92.78, 42.91),

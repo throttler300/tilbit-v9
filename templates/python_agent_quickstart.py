@@ -24,26 +24,12 @@ def main() -> None:
     client = TilbitClient(conn)
     client.init_sandbox()
 
+    # No manual account/dataset setup: brand-new account ids (UUIDs or plain labels)
+    # are auto-provisioned as free tier on first use, and the dataset row is created
+    # on first ingest.
     owner_id = str(uuid4())
-    grantee_id = str(uuid4())
+    grantee_id = "partner-agent"  # plain labels work too
     dataset_id = str(uuid4())
-    with conn.transaction():
-        for aid in (owner_id, grantee_id):
-            conn.execute(
-                """
-                INSERT INTO accounts (account_id, tier, daily_upload_bytes_cap, quota_day_utc, created_at_us)
-                VALUES (%s::uuid, 'pro', 1073741824, '2026-12-19', 1766160000000000)
-                """,
-                (aid,),
-            )
-        conn.execute(
-            """
-            INSERT INTO datasets (dataset_id, owner_id, data_class, visibility, privacy_tier, created_at_us)
-            VALUES (%s::uuid, %s::uuid, 'A', 'granted', 'COARSE_INDEX', 1766160000000000)
-            """,
-            (dataset_id, owner_id),
-        )
-    client.ensure_account_credits(owner_id)
 
     # 1. Query vis=pub physical truth + lazy-hydrate USGS 3DEP LiDAR
     truth = client.query_spatial_truth(

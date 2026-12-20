@@ -44,14 +44,21 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "maxItems": 4,
                     "description": "[west_lon, south_lat, east_lon, north_lat] in WGS84/ITRF2020 degrees",
                 },
-                "account_id": {"type": "string"},
+                "account_id": {
+                    "type": "string",
+                    "description": (
+                        "Any account id: a UUID or a plain label (e.g. 'my-agent'). "
+                        "Brand-new accounts are auto-provisioned on first public query "
+                        "within the free public query cap; no manual account setup needed."
+                    ),
+                },
                 "layers": {"type": "array", "items": {"type": "string"}},
                 "view": {"type": "string", "enum": ["drone_hazards", "as_applied_audit", "elevation_profile"]},
                 "lazy_hydrate_lidar": {"type": "boolean", "default": False},
                 "paid_query_micro_usd": {"type": "integer", "default": 0},
                 "contributor_account_id": {"type": "string"},
             },
-            "required": ["bbox", "account_id"],
+            "required": ["bbox"],
         },
     },
     {
@@ -151,7 +158,11 @@ class TilbitMCPServer:
     def __init__(self, client: TilbitClient) -> None:
         self.client = client
 
-    def handle_jsonrpc(self, request: dict[str, Any]) -> dict[str, Any]:
+    def handle_jsonrpc(self, request: dict[str, Any]) -> dict[str, Any] | None:
+        # JSON-RPC 2.0 notifications carry no "id" (MCP sends notifications/initialized).
+        # They MUST NOT receive a response.
+        if isinstance(request, dict) and "id" not in request:
+            return None
         req_id = request.get("id")
         method = request.get("method", "")
         params = request.get("params") or {}
@@ -167,6 +178,9 @@ class TilbitMCPServer:
                         "capabilities": {"tools": {}},
                     },
                 }
+
+            if method == "ping":
+                return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
             if method == "tools/list":
                 return {
@@ -216,7 +230,7 @@ class TilbitMCPServer:
             bbox = tuple(float(v) for v in args["bbox"])
             return self.client.query_spatial_truth(
                 bbox=bbox,  # type: ignore[arg-type]
-                account_id=args["account_id"],
+                account_id=str(args.get("account_id") or "anonymous-public-agent"),
                 layers=args.get("layers"),
                 view=args.get("view"),
                 lazy_hydrate_lidar=bool(args.get("lazy_hydrate_lidar", False)),
@@ -275,6 +289,8 @@ class TilbitMCPServer:
                 continue
             req = json.loads(line)
             resp = self.handle_jsonrpc(req)
+            if resp is None:
+                continue
             sys.stdout.write(json.dumps(resp, separators=(",", ":")) + "\n")
             sys.stdout.flush()
 

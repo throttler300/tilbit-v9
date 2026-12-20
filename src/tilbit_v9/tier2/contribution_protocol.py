@@ -26,8 +26,9 @@ import os
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
-from uuid import uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import psycopg
 
@@ -35,6 +36,65 @@ from tilbit_v9.tier1.crypto import tb9s_encrypt_stream
 from tilbit_v9.tier1.geodesy import encode_morton_114, geodetic_to_ecef, tile_id as compute_tile_id
 from tilbit_v9.tier2.key_broker import KeyBroker
 from tilbit_v9.tier2.storage import LocalWormObjectStore
+
+
+# Fixed namespace for mapping non-UUID account labels (e.g. "my-agent") to a stable UUID.
+_ACCOUNT_LABEL_NAMESPACE = uuid5(NAMESPACE_URL, "tilbit-v9:account-label")
+
+
+def canonical_account_id(account_id: str) -> str:
+    """Return the UUID form of an account id.
+
+    UUID strings are normalized (lowercase, canonical form). Any other non-empty
+    string label is mapped deterministically with UUID v5, so the same label
+    always resolves to the same account without any schema change.
+    """
+    if not isinstance(account_id, str) or not account_id.strip():
+        raise ValueError("account_id must be a non-empty string")
+    label = account_id.strip()
+    try:
+        return str(UUID(label))
+    except ValueError:
+        return str(uuid5(_ACCOUNT_LABEL_NAMESPACE, label))
+
+
+def ensure_free_account_row(
+    conn: psycopg.Connection,
+    *,
+    account_id: str,
+    now_us: int | None = None,
+) -> str:
+    """Auto-provision a free-tier accounts row + Give-to-Get credit row if absent.
+
+    Additive access path for brand-new builders/agents. Creates only the
+    free tier (0 daily upload bytes cap) with the existing default free
+    vis=pub query cap; grants no vis=enc storage and no paid quota.
+    Existing rows are never modified.
+    """
+    canon = canonical_account_id(account_id)
+    ts = int(time.time() * 1_000_000) if now_us is None else now_us
+    today = datetime.fromtimestamp(ts / 1_000_000, tz=timezone.utc).date()
+    with conn.transaction():
+        conn.execute(
+            """
+            INSERT INTO accounts (account_id, tier, daily_upload_bytes_cap, quota_day_utc, created_at_us)
+            VALUES (%s::uuid, 'free', 0, %s, %s)
+            ON CONFLICT (account_id) DO NOTHING
+            """,
+            (canon, today, ts),
+        )
+        conn.execute(
+            """
+            INSERT INTO give_to_get_credits (
+              account_id, free_pub_queries_used, free_pub_query_cap,
+              verified_uploads_count, earned_enc_storage_bytes,
+              rate_limit_tier, rate_limit_qpm, updated_at_us
+            ) VALUES (%s::uuid, 0, %s, 0, 0, 'FREE_SANDBOX', 60, %s)
+            ON CONFLICT (account_id) DO NOTHING
+            """,
+            (canon, GiveToGetLedger.DEFAULT_FREE_QUERY_CAP, ts),
+        )
+    return canon
 
 
 class PublicQueryCapExceededError(PermissionError):
@@ -161,7 +221,18 @@ class GiveToGetLedger:
         now_us: int | None = None,
     ) -> CreditStatus:
         ts = int(time.time() * 1_000_000) if now_us is None else now_us
+        account_id = canonical_account_id(account_id)
+        today = datetime.fromtimestamp(ts / 1_000_000, tz=timezone.utc).date()
         with conn.transaction():
+            # Additive: make sure the accounts row exists so callers never hand-create it.
+            conn.execute(
+                """
+                INSERT INTO accounts (account_id, tier, daily_upload_bytes_cap, quota_day_utc, created_at_us)
+                VALUES (%s::uuid, 'free', 0, %s, %s)
+                ON CONFLICT (account_id) DO NOTHING
+                """,
+                (account_id, today, ts),
+            )
             conn.execute(
                 """
                 INSERT INTO give_to_get_credits (
@@ -176,6 +247,7 @@ class GiveToGetLedger:
         return self.get_status(conn, account_id=account_id)
 
     def get_status(self, conn: psycopg.Connection, *, account_id: str) -> CreditStatus:
+        account_id = canonical_account_id(account_id)
         row = conn.execute(
             """
             SELECT account_id::text, free_pub_queries_used, free_pub_query_cap,
@@ -208,6 +280,7 @@ class GiveToGetLedger:
     ) -> CreditStatus:
         if count <= 0:
             raise ValueError("count must be positive")
+        account_id = canonical_account_id(account_id)
         ts = int(time.time() * 1_000_000) if now_us is None else now_us
         with conn.transaction():
             row = conn.execute(
