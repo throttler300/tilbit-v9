@@ -1,5 +1,27 @@
 # Tilbit v9 — MCP Server + Python SDK for 3D Spatial Truth
 
+## Try it in one command (free, no PostgreSQL, no MCP client)
+
+```bash
+git clone https://github.com/throttler300/tilbit-v9.git && cd tilbit-v9 && python3 -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m tilbit_v9.public_query
+```
+
+If the repo is already cloned and installed, the one command is:
+
+```bash
+.venv/bin/python -m tilbit_v9.public_query
+```
+
+It prints JSON with the 6 public sandbox layers for the Greene, Iowa sandbox box (`-92.82 42.88 -92.78 42.91`): FAA airspace obstacles, USDA SSURGO soils, FEMA floodplains, public parcels, public roads and utilities, and coarse elevation. Each record carries latitude, longitude, ellipsoidal height, and open **ITRF2020 / ECEF** `x_ecef_m`, `y_ecef_m`, `z_ecef_m` coordinates. The records are the same deterministic Iowa sandbox fixtures the MCP server returns, not invented data.
+
+Pick your own area or account label:
+
+```bash
+.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --account my-agent
+```
+
+This command never connects to PostgreSQL, so it works even when PostgreSQL is not installed. Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
+
 Tilbit gives AI agents and developers accurate, queryable **3D physical truth** about real places — elevation, obstacles, airspace, soils, floodplains, parcels, roads and utilities — addressed in open **ITRF2020 / ECEF (X, Y, Z)** coordinates instead of flat map tiles. It runs locally as a **Model Context Protocol (MCP)** server over stdio, plus a minimal **Python SDK**, backed by a local PostgreSQL 17 + PostGIS database.
 
 Private job data stays encrypted at rest (**TB9S** chunked AES-256-GCM). Access grants are enforced by the **DatasetKeyGate** key broker, so `revoke_access` fails closed immediately. A **One-Toggle Exhaust** option strips names, contact details and business metadata and publishes only pure physical facts to the public (`vis=pub`) layers.
