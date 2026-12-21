@@ -25,6 +25,7 @@ from typing import Any
 
 from tilbit_v9.sdk import VIEW_PRESET_LAYERS
 from tilbit_v9.tier2.contribution_protocol import GiveToGetLedger, canonical_account_id
+from tilbit_v9.tier2.growth_expansion import QuotaExpansionGateError
 from tilbit_v9.tier2.public_data_capture import (
     TIER_A_LAYER_DEFS,
     _IOWA_SANDBOX_RECORDS,
@@ -252,7 +253,23 @@ class NoDatabasePublicClient:
             self._require_db("query_spatial_truth(paid_query_micro_usd/contributor_account_id)")
         canon = canonical_account_id(account_id)
         cap = GiveToGetLedger.DEFAULT_FREE_QUERY_CAP
-        used = self._used.get(canon, 0) + 1
+        used = self._used.get(canon, 0)
+        # Step 69: contribution driver K1. A call over the free cap returns the same
+        # structured 429 gate, naming the Give-to-Get path, that the PostgreSQL path returns.
+        if used + 1 > cap:
+            raise QuotaExpansionGateError(
+                status_code=429,
+                error_code="FREE_PUB_QUERY_CAP_EXCEEDED",
+                message=(
+                    f"Free vis=pub query cap exceeded ({used}+1 > {cap}); "
+                    "upload verified ground-truth fixes/scans or upgrade tier."
+                ),
+                account_id=canon,
+                used=used,
+                limit=cap,
+                unit="vis_pub_queries",
+            )
+        used += 1
         self._used[canon] = used
 
         target_layers = layers
