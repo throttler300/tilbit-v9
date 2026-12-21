@@ -1,3 +1,17 @@
+## Start here: get a public result now
+
+No install, plain HTTP GET. The query endpoint returns JSON for any area up to 0.25 degrees on a side:
+
+```
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/area?west=-87.66&south=41.86&east=-87.60&north=41.90"
+```
+
+One-command plugin. From a clone of this repository, one command runs read, write, encrypt, share, filtered read, revoke, and the fail-closed check, and prints JSON:
+
+```bash
+git clone https://github.com/throttler300/tilbit-v9.git && cd tilbit-v9 && python3 -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m tilbit_v9.plugin_demo --view drone_hazards
+```
+
 ## Receive an encrypted share on another machine
 
 A platform that does not have the owner's local store can download a portable encrypted share and decrypt it. No PostgreSQL and no paid host.
