@@ -133,7 +133,7 @@ export async function handleGetLinks(url, env, json, errJson) {
     return errJson("INVALID_DEPTH", "depth must be an integer between 1 and 3", 400);
   }
   try {
-    const root = await validateRegisteredUri(uri, "uri");
+    const root = await validateRegisteredUri(uri, "uri", env);
     const visited = new Set([root]);
     const matchedIds = new Set();
     const queue = [[root, 0]];
