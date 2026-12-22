@@ -41,7 +41,18 @@ async function dispatch(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/frames") {
-    return handlePostFrames(request, json, errJson);
+    const resp = await handlePostFrames(request, json, errJson);
+    if ((resp.status === 201 || resp.status === 200) && env && env.TILBIT_KV) {
+      try {
+        const body = await resp.clone().json();
+        if (body && body.frame && body.frame.frame_id && body.frame.frame_ver) {
+          const cur = (await env.TILBIT_KV.get("tilbit:frames:v1", "json")) || {};
+          cur[body.frame.frame_id + "@" + body.frame.frame_ver] = body.frame;
+          await env.TILBIT_KV.put("tilbit:frames:v1", JSON.stringify(cur));
+        }
+      } catch (_) {}
+    }
+    return resp;
   }
   if (request.method === "POST" && url.pathname === "/axes") {
     return handlePostAxes(request, json, errJson);

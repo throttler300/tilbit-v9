@@ -12,6 +12,7 @@ import {
 } from "./frames.js";
 
 const KV_LINKS_KEY = "tilbit:links:v1";
+const KV_FRAMES_KEY = "tilbit:frames:v1";
 const VALID_RELATIONS = new Set([
   "attached_to",
   "describes",
@@ -46,9 +47,17 @@ async function saveEdges(env, edges) {
   }
 }
 
-async function validateRegisteredUri(uri, role, frameRegistry = defaultFrameRegistry) {
+async function validateRegisteredUri(uri, role, env, frameRegistry = defaultFrameRegistry) {
   const parsed = parseUri(uri);
-  const frame = await frameRegistry.get(parsed.frame_id, parsed.frame_ver);
+  let frame = await frameRegistry.get(parsed.frame_id, parsed.frame_ver);
+  if (!frame && env && env.TILBIT_KV) {
+    try {
+      const kvFrames = await env.TILBIT_KV.get(KV_FRAMES_KEY, "json");
+      if (kvFrames && kvFrames[parsed.frame_id + "@" + parsed.frame_ver]) {
+        frame = kvFrames[parsed.frame_id + "@" + parsed.frame_ver];
+      }
+    } catch (_) {}
+  }
   if (!frame) {
     throw new TilbitAddressError(
       "DANGLING_FRAME_URI",
@@ -71,8 +80,8 @@ export async function handlePostLinks(request, env, json, errJson) {
     if (!VALID_RELATIONS.has(rel)) {
       throw new TilbitAddressError("INVALID_RELATION", "Unsupported relation '" + rel + "'", 400);
     }
-    const src = await validateRegisteredUri(body?.source_uri, "source_uri");
-    const tgt = await validateRegisteredUri(body?.target_uri, "target_uri");
+    const src = await validateRegisteredUri(body?.source_uri, "source_uri", env);
+    const tgt = await validateRegisteredUri(body?.target_uri, "target_uri", env);
     if (src === tgt) {
       throw new TilbitAddressError("SELF_LINK", "source_uri and target_uri must differ", 400);
     }
