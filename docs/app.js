@@ -1,4 +1,4 @@
-// Tilbit Spatial Viewer — Play-First, Discovery-Based 3D Addressing Protocol Showcase
+// Tilbit Spatial Viewer — Vertical X-Ray & Play-First 3D Addressing Protocol Showcase
 // Zero build step, zero innerHTML/eval sinks, global tile-based 3D elevation ($0 spend).
 
 import {
@@ -22,6 +22,17 @@ import {
   DEMO_CANYON_LIFT,
   DEMO_DRONE_FIELD,
 } from "./demos.js";
+import {
+  XRAY_WORLDS,
+  WORLD_PACIFIC_XRAY,
+  FALLBACK_USGS_QUAKES,
+  fetchLiveUsgsQuakes,
+} from "./xray_data.js";
+import {
+  buildVerticalCoreSample,
+  filterByDepthSlice,
+  formatElevationCompact,
+} from "./xray_engine.js";
 
 const WORKER_BASE = "https://tilbit-v9-query.bfurrow26.workers.dev";
 const ENRICH_TIMEOUT_MS = 22000;
@@ -33,19 +44,23 @@ const state = {
   map: null,
   mapReady: false,
   basemap: "sat", // sat | hybrid | map
+  activeWorld: "pacific_xray", // pacific_xray | manhattan_xray | null
+  activeDemo: null,
+  depthSlice: "all", // all | subsurface | surface | airspace
+  liveQuakes: FALLBACK_USGS_QUAKES,
+  quakesLive: false,
   pinA: {
-    name: LANDING_SPOT.name,
-    lon: LANDING_SPOT.lon,
-    lat: LANDING_SPOT.lat,
-    groundM: 350,
-    aglM: LANDING_SPOT.agl,
+    name: WORLD_PACIFIC_XRAY.focusPin.name,
+    lon: WORLD_PACIFIC_XRAY.focusPin.lon,
+    lat: WORLD_PACIFIC_XRAY.focusPin.lat,
+    groundM: WORLD_PACIFIC_XRAY.focusPin.groundM,
+    aglM: WORLD_PACIFIC_XRAY.focusPin.aglM,
     addr: null,
     verification: null,
   },
   compareMode: false,
   pinB: null,
   dataset: null, // { title, features, polygonRing, liftInfo }
-  activeDemo: null,
   machineView: false,
   tried: {
     slider: false,
@@ -65,7 +80,10 @@ const el = {
   btnMySpot: document.getElementById("btn-my-spot"),
   fileInput: document.getElementById("file-input"),
   btnBasemap: document.getElementById("btn-basemap"),
+  worldPills: [...document.querySelectorAll(".world-pill[data-world]")],
   demoPills: [...document.querySelectorAll(".demo-pill[data-demo]")],
+  slicePills: [...document.querySelectorAll(".slice-pill[data-slice]")],
+  usgsBadge: document.getElementById("usgs-status-badge"),
   btnCompare: document.getElementById("btn-compare"),
   nudgePill: document.getElementById("nudge-pill"),
   nudgeText: document.getElementById("nudge-text"),
@@ -84,6 +102,10 @@ const el = {
   valMorton: document.getElementById("val-morton"),
   valEcef: document.getElementById("val-ecef"),
   btnCopyMorton: document.getElementById("btn-copy-morton"),
+  corePanel: document.getElementById("core-panel"),
+  coreCollisionBadge: document.getElementById("core-collision-badge"),
+  coreAttribution: document.getElementById("core-attribution"),
+  coreLayers: document.getElementById("core-layers"),
   valBand: document.getElementById("val-band"),
   valAltReadout: document.getElementById("val-alt-readout"),
   aglSlider: document.getElementById("agl-slider"),
@@ -158,7 +180,6 @@ function downloadBlob(filename, text, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Create a small circular polygon around (lon, lat) for 3D fill-extrusion pillars
 function makeCirclePolygon(lon, lat, radiusM = 14, steps = 20) {
   const dLat = radiusM / 111320;
   const dLon = radiusM / (111320 * Math.max(0.15, Math.cos((lat * Math.PI) / 180)));
@@ -172,10 +193,10 @@ function makeCirclePolygon(lon, lat, radiusM = 14, steps = 20) {
 
 // --- Micro-Nudge Discovery Cue ---
 function updateNudge() {
-  if (!state.tried.slider) {
+  if (!state.tried.tap) {
+    el.nudgeText.textContent = "Tap anywhere on the coast or switch to Lower Manhattan to drill a live 3D Vertical Core Sample";
+  } else if (!state.tried.slider) {
     el.nudgeText.textContent = "Drag the height slider — watch 2D GPS freeze while Tilbit moves in 3D";
-  } else if (!state.tried.tap) {
-    el.nudgeText.textContent = "Tap anywhere on Earth to drop a new 3D address";
   } else if (!state.tried.compare) {
     el.nudgeText.textContent = "Tap Compare 2nd Pin to measure true 3D distance vs. flat 2D";
   } else if (!state.tried.spotOrSearch) {
@@ -189,7 +210,7 @@ function updateNudge() {
   el.nudgePill.style.opacity = "1";
 }
 
-// --- Address Computation & Card Render ---
+// --- Address Computation, Vertical Core Sample & Card Render ---
 let pulseTimer = null;
 function pulse2DCollision() {
   el.box2d.classList.add("pulse");
@@ -211,6 +232,105 @@ async function refreshMachineView() {
   el.machineJson.textContent = JSON.stringify(env, null, 2);
 }
 
+function renderVerticalCoreSample() {
+  const world = state.activeWorld ? XRAY_WORLDS[state.activeWorld] : null;
+  const core = buildVerticalCoreSample({
+    lon: state.pinA.lon,
+    lat: state.pinA.lat,
+    groundM: state.pinA.groundM,
+    activeAglM: state.pinA.aglM,
+    worldLayers: world ? world.staticLayers : [],
+    cableRoutes: world ? world.cables : [],
+    liveQuakes: state.activeWorld === "pacific_xray" ? state.liveQuakes : [],
+    nearbyRadiusKm: world ? world.nearbyRadiusKm : 80,
+    depthSlice: state.depthSlice,
+  });
+
+  el.coreCollisionBadge.textContent =
+    core.same2DCollisionCount +
+    " layers share 1 2D pin → " +
+    core.uniqueSame2DMortonCount +
+    " unique Morton-114";
+
+  el.coreAttribution.textContent = world
+    ? world.attribution
+    : "Live 3D Core Sample · ITRF2020 ECEF + Client Terrarium DEM";
+
+  el.coreLayers.replaceChildren();
+  if (!core.layers.length) {
+    const empty = document.createElement("div");
+    empty.className = "core-meta";
+    empty.textContent = "No layers in this depth slice here — switch to All Depths.";
+    el.coreLayers.appendChild(empty);
+    return;
+  }
+
+  for (const lyr of core.layers) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "core-row" + (lyr.isActivePin ? " active-pin" : "");
+    btn.setAttribute("role", "listitem");
+    btn.title = "Click to inspect " + lyr.name + " (" + lyr.morton114 + ")";
+
+    const dot = document.createElement("span");
+    dot.className = "core-dot";
+    dot.style.backgroundColor = lyr.color;
+
+    const main = document.createElement("div");
+    main.className = "core-main";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "core-name";
+    nameEl.textContent = lyr.name;
+
+    const metaEl = document.createElement("span");
+    metaEl.className = "core-meta";
+    metaEl.textContent =
+      lyr.mortonShort +
+      " · ECEF(" +
+      Math.round(lyr.ecef[0]) +
+      ", " +
+      Math.round(lyr.ecef[1]) +
+      ", " +
+      Math.round(lyr.ecef[2]) +
+      ")";
+
+    main.append(nameEl, metaEl);
+
+    const right = document.createElement("div");
+    right.className = "core-right";
+
+    const elevEl = document.createElement("span");
+    elevEl.className = "core-elev " + lyr.depthBand;
+    elevEl.textContent = formatElevationCompact(lyr.elevationM);
+
+    const tagEl = document.createElement("span");
+    tagEl.className = "core-tag";
+    tagEl.textContent = lyr.same2D ? "Same 2D pin" : lyr.distanceKm.toFixed(1) + " km away";
+
+    right.append(elevEl, tagEl);
+    btn.append(dot, main, right);
+
+    btn.addEventListener("click", () => {
+      if (lyr.same2D) {
+        state.pinA.name = lyr.name;
+        state.pinA.aglM = Number((lyr.elevationM - state.pinA.groundM).toFixed(1));
+        renderAddressCard({ pulse2d: true });
+        showToast("Snapped to " + lyr.name + " (" + formatElevationCompact(lyr.elevationM) + ") — same 2D pin, new Morton-114");
+      } else {
+        placePinA(lyr.lon, lyr.lat, {
+          name: lyr.name,
+          aglM: Number((lyr.elevationM - state.pinA.groundM).toFixed(1)),
+          fly: true,
+          camera: { zoom: Math.max(state.map?.getZoom() || 9, 9.5), pitch: 60 },
+        });
+      }
+    });
+
+    el.coreLayers.appendChild(btn);
+  }
+}
+
 function renderAddressCard({ pulse2d = false } = {}) {
   const p = state.pinA;
   p.addr = buildTilbitAddress(p.lon, p.lat, p.groundM, p.aglM);
@@ -229,7 +349,7 @@ function renderAddressCard({ pulse2d = false } = {}) {
 
   el.valBand.textContent = a.verticalBand;
   el.valAltReadout.textContent = fmtSignedM(a.aglM) + " AGL · " + a.absElevationM.toFixed(1) + " m ASL";
-  el.aglSlider.value = String(Math.max(-20, Math.min(250, Math.round(a.aglM))));
+  el.aglSlider.value = String(Math.max(-50, Math.min(550, Math.round(a.aglM))));
 
   for (const chip of el.presetChips) {
     const val = Number(chip.dataset.agl);
@@ -238,6 +358,7 @@ function renderAddressCard({ pulse2d = false } = {}) {
 
   if (pulse2d) pulse2DCollision();
 
+  renderVerticalCoreSample();
   if (state.compareMode) renderComparePanel();
   if (state.machineView) refreshMachineView();
   syncMapOverlays();
@@ -436,7 +557,7 @@ function initVectorLayers(map) {
     source: "tilbit-lines",
     paint: {
       "line-color": ["coalesce", ["get", "color"], "#22d3ee"],
-      "line-width": 3,
+      "line-width": ["coalesce", ["get", "width"], 3],
       "line-opacity": 0.92,
     },
   });
@@ -474,27 +595,78 @@ function syncMapOverlays() {
   const lines = [];
   const polygons = [];
 
+  // Active X-Ray World overlays (filtered by depthSlice!)
+  const world = state.activeWorld ? XRAY_WORLDS[state.activeWorld] : null;
+  if (world) {
+    const visibleCables = filterByDepthSlice(world.cables || [], state.depthSlice);
+    for (const c of visibleCables) {
+      lines.push({
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: c.coordinates.map((pt) => [pt[0], pt[1]]),
+        },
+        properties: { color: c.color || "#38bdf8", width: state.activeWorld === "manhattan_xray" ? 4 : 3.2 },
+      });
+    }
+
+    const visibleStatic = filterByDepthSlice(world.staticLayers || [], state.depthSlice);
+    for (const lyr of visibleStatic) {
+      points.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lyr.lon, lyr.lat] },
+        properties: { color: lyr.color || "#22d3ee", radius: lyr.category === "subsea_landing" ? 7 : 5.5 },
+      });
+      if (state.activeWorld === "manhattan_xray" && lyr.elevationM > 10) {
+        const capH = Math.min(lyr.elevationM, 650);
+        pillars.push({
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: makeCirclePolygon(lyr.lon, lyr.lat, lyr.depthBand === "airspace" ? 48 : 26) },
+          properties: {
+            height: capH + 12,
+            base: Math.max(0, capH - 4),
+            color: lyr.color || "#38bdf8",
+            opacity: lyr.depthBand === "airspace" ? 0.35 : 0.72,
+          },
+        });
+      }
+    }
+
+    if (state.activeWorld === "pacific_xray") {
+      const visibleQuakes = filterByDepthSlice(state.liveQuakes || [], state.depthSlice);
+      for (const q of visibleQuakes) {
+        points.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [q.lon, q.lat] },
+          properties: {
+            color: q.color || "#f97316",
+            radius: Math.max(5, Math.min(11, (q.mag || 2.5) * 2.1)),
+          },
+        });
+      }
+    }
+  }
+
   // Pin A 3D vertical address pillar
   const pA = state.pinA;
-  const hA = Math.max(4, pA.aglM > 0 ? pA.aglM : 6);
+  const hA = Math.max(4, pA.aglM > 0 ? Math.min(pA.aglM, 600) : 6);
   const colorA = pA.aglM < 0 ? "#fbbf24" : "#22d3ee";
   pillars.push({
     type: "Feature",
-    geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 9) },
+    geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 12) },
     properties: { height: hA, base: 0, color: colorA, opacity: 0.88 },
   });
-  // Top beacon cap
   if (pA.aglM > 4) {
     pillars.push({
       type: "Feature",
-      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 18) },
-      properties: { height: hA + 5, base: hA, color: "#67e8f9", opacity: 0.95 },
+      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 22) },
+      properties: { height: hA + 6, base: hA, color: "#67e8f9", opacity: 0.95 },
     });
   }
   points.push({
     type: "Feature",
     geometry: { type: "Point", coordinates: [pA.lon, pA.lat] },
-    properties: { color: colorA, radius: 7 },
+    properties: { color: colorA, radius: 8 },
   });
 
   // Vertical Stack demo: show all 4 tiered discs on the same 2D pin
@@ -512,10 +684,10 @@ function syncMapOverlays() {
   // Pin B (Compare mode)
   if (state.compareMode && state.pinB) {
     const pB = state.pinB;
-    const hB = Math.max(4, pB.aglM > 0 ? pB.aglM : 6);
+    const hB = Math.max(4, pB.aglM > 0 ? Math.min(pB.aglM, 600) : 6);
     pillars.push({
       type: "Feature",
-      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pB.lon, pB.lat, 9) },
+      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pB.lon, pB.lat, 10) },
       properties: { height: hB, base: 0, color: "#fbbf24", opacity: 0.85 },
     });
     points.push({
@@ -526,7 +698,7 @@ function syncMapOverlays() {
     lines.push({
       type: "Feature",
       geometry: { type: "LineString", coordinates: [[pA.lon, pA.lat], [pB.lon, pB.lat]] },
-      properties: { color: "#fbbf24" },
+      properties: { color: "#fbbf24", width: 3 },
     });
   }
 
@@ -544,7 +716,7 @@ function syncMapOverlays() {
       lines.push({
         type: "Feature",
         geometry: { type: "LineString", coordinates: feats.map((f) => [f.lon, f.lat]) },
-        properties: { color: "#34d399" },
+        properties: { color: "#34d399", width: 3 },
       });
     }
     const step = Math.max(1, Math.floor(feats.length / 200));
@@ -553,7 +725,7 @@ function syncMapOverlays() {
       points.push({
         type: "Feature",
         geometry: { type: "Point", coordinates: [f.lon, f.lat] },
-        properties: { color: "#34d399", radius: 4 },
+        properties: { color: "#34d399", radius: 4.5 },
       });
       if (f.aglOffsetM && f.aglOffsetM > 0) {
         pillars.push({
@@ -582,8 +754,8 @@ async function placePinA(lon, lat, { name = "Pinned 3D Spot", aglM = state.pinA.
 
   if (fly && state.map) {
     state.map.flyTo({
-      center: [lon, lat],
-      zoom: camera?.zoom ?? Math.max(state.map.getZoom(), 15),
+      center: camera?.center ?? [lon, lat],
+      zoom: camera?.zoom ?? Math.max(state.map.getZoom(), 14),
       pitch: camera?.pitch ?? 60,
       bearing: camera?.bearing ?? state.map.getBearing(),
       duration: 1200,
@@ -671,11 +843,63 @@ async function verifyPinWithWorker() {
   }
 }
 
-// --- Showcase Demos ---
-async function runDemo(demoId) {
-  state.activeDemo = demoId;
+// --- Vertical X-Ray World Switcher ---
+function syncActiveSwitcherButtons() {
+  for (const pill of el.worldPills) {
+    pill.classList.toggle("active", pill.dataset.world === state.activeWorld);
+  }
   for (const pill of el.demoPills) {
-    pill.classList.toggle("active", pill.dataset.demo === demoId);
+    pill.classList.toggle("active", pill.dataset.demo === state.activeDemo);
+  }
+}
+
+async function activateWorld(worldId, { fly = true } = {}) {
+  const world = XRAY_WORLDS[worldId];
+  if (!world) return;
+  state.activeWorld = worldId;
+  state.activeDemo = null;
+  state.dataset = null;
+  state.compareMode = false;
+  state.pinB = null;
+  el.btnCompare.classList.remove("active");
+  el.btnCompare.setAttribute("aria-pressed", "false");
+  el.comparePanel.classList.add("hidden");
+  renderDatasetPanel();
+  syncActiveSwitcherButtons();
+
+  await placePinA(world.focusPin.lon, world.focusPin.lat, {
+    name: world.focusPin.name,
+    aglM: world.focusPin.aglM,
+    fly,
+    camera: world.camera,
+  });
+
+  if (fly) {
+    showToast(world.title);
+  }
+}
+
+// --- Showcase Demos (Preserved: Hoover Dam, Vertical Stack, Canyon Lift, Drone Field) ---
+async function runDemo(demoId) {
+  state.activeWorld = null;
+  state.activeDemo = demoId;
+  syncActiveSwitcherButtons();
+
+  if (demoId === "hoover_dam") {
+    state.dataset = null;
+    state.compareMode = false;
+    state.pinB = null;
+    el.btnCompare.classList.remove("active");
+    el.comparePanel.classList.add("hidden");
+    renderDatasetPanel();
+    await placePinA(LANDING_SPOT.lon, LANDING_SPOT.lat, {
+      name: LANDING_SPOT.name,
+      aglM: LANDING_SPOT.agl,
+      fly: true,
+      camera: LANDING_SPOT.camera,
+    });
+    showToast("Hoover Dam Crest · drag height to test 2D collision");
+    return;
   }
 
   if (demoId === "vertical_stack") {
@@ -764,7 +988,8 @@ async function handleSpatialFile(file) {
     const parsed = detectAndParseSpatialFile(file.name, text, file.size);
     const lift = await terrarium.liftFeatures(parsed.features, { overwriteExisting: false });
     state.activeDemo = null;
-    for (const pill of el.demoPills) pill.classList.remove("active");
+    state.activeWorld = null;
+    syncActiveSwitcherButtons();
 
     state.dataset = {
       title: file.name,
@@ -848,6 +1073,24 @@ function flyToMySpot() {
   );
 }
 
+// --- Live USGS 3D Earthquake Feed ---
+async function loadLiveUsgsQuakes() {
+  const res = await fetchLiveUsgsQuakes(8000);
+  state.liveQuakes = res.quakes;
+  state.quakesLive = res.live;
+  if (el.usgsBadge) {
+    if (res.live) {
+      el.usgsBadge.textContent = "USGS 3D: " + res.quakes.length + " live CA quakes";
+      el.usgsBadge.classList.add("live");
+    } else {
+      el.usgsBadge.textContent = "USGS 3D: Offline snapshot (" + res.quakes.length + ")";
+      el.usgsBadge.classList.remove("live");
+    }
+  }
+  renderVerticalCoreSample();
+  syncMapOverlays();
+}
+
 // --- Event Wiring ---
 function wireEvents() {
   // Slider & presets
@@ -877,7 +1120,7 @@ function wireEvents() {
     el.cardToggle.setAttribute("aria-expanded", String(!collapsed));
   });
 
-  // View tabs (3D Proof vs Machines)
+  // View tabs (3D X-Ray vs Machines)
   el.tabHuman.addEventListener("click", () => {
     state.machineView = false;
     el.tabHuman.classList.add("active");
@@ -899,9 +1142,26 @@ function wireEvents() {
     refreshMachineView();
   });
 
-  // Demos
+  // X-Ray Worlds
+  for (const pill of el.worldPills) {
+    pill.addEventListener("click", () => activateWorld(pill.dataset.world, { fly: true }));
+  }
+
+  // Classic Demos
   for (const pill of el.demoPills) {
     pill.addEventListener("click", () => runDemo(pill.dataset.demo));
+  }
+
+  // Depth X-Ray Slice Filter
+  for (const pill of el.slicePills) {
+    pill.addEventListener("click", () => {
+      state.depthSlice = pill.dataset.slice || "all";
+      for (const p of el.slicePills) {
+        p.classList.toggle("active", p.dataset.slice === state.depthSlice);
+      }
+      renderVerticalCoreSample();
+      syncMapOverlays();
+    });
   }
 
   // Compare 2nd Pin toggle
@@ -966,9 +1226,9 @@ function wireEvents() {
       lat: state.pinA.lat,
       lon: state.pinA.lon,
       agl: state.pinA.aglM,
-      pitch: state.map ? state.map.getPitch() : 60,
-      bearing: state.map ? state.map.getBearing() : -25,
-      zoom: state.map ? state.map.getZoom() : 15.3,
+      pitch: state.map ? state.map.getPitch() : 58,
+      bearing: state.map ? state.map.getBearing() : -16,
+      zoom: state.map ? state.map.getZoom() : 6.7,
     });
     const url = window.location.origin + window.location.pathname + hash;
     try {
@@ -1017,24 +1277,30 @@ function wireEvents() {
   el.btnDatasetClear.addEventListener("click", () => {
     state.dataset = null;
     state.activeDemo = null;
-    for (const pill of el.demoPills) pill.classList.remove("active");
+    syncActiveSwitcherButtons();
     renderDatasetPanel();
     syncMapOverlays();
   });
 }
 
-// --- Boot ---
+// --- Boot (Opens Frame 1 on World 1: Pacific Coast Subsea Cables & Live 3D Earthquakes) ---
 function boot() {
   wireEvents();
 
-  // Check URL hash (#tilbit=lat,lon,agl,pitch,bearing,zoom)
   const shared = decodeShareHash(window.location.hash);
-  const startCenter = shared ? [shared.lon, shared.lat] : LANDING_SPOT.camera.center;
-  const startZoom = shared ? shared.zoom : LANDING_SPOT.camera.zoom;
-  const startPitch = shared ? shared.pitch : LANDING_SPOT.camera.pitch;
-  const startBearing = shared ? shared.bearing : LANDING_SPOT.camera.bearing;
-  const startAgl = shared ? shared.agl : LANDING_SPOT.agl;
-  const startName = shared ? "Shared 3D Address" : LANDING_SPOT.name;
+  const startCenter = shared ? [shared.lon, shared.lat] : WORLD_PACIFIC_XRAY.camera.center;
+  const startZoom = shared ? shared.zoom : WORLD_PACIFIC_XRAY.camera.zoom;
+  const startPitch = shared ? shared.pitch : WORLD_PACIFIC_XRAY.camera.pitch;
+  const startBearing = shared ? shared.bearing : WORLD_PACIFIC_XRAY.camera.bearing;
+  const startAgl = shared ? shared.agl : WORLD_PACIFIC_XRAY.focusPin.aglM;
+  const startPinLon = shared ? shared.lon : WORLD_PACIFIC_XRAY.focusPin.lon;
+  const startPinLat = shared ? shared.lat : WORLD_PACIFIC_XRAY.focusPin.lat;
+  const startName = shared ? "Shared 3D Address" : WORLD_PACIFIC_XRAY.focusPin.name;
+
+  if (shared) {
+    state.activeWorld = null;
+    syncActiveSwitcherButtons();
+  }
 
   try {
     if (typeof globalThis.maplibregl === "undefined") {
@@ -1070,7 +1336,7 @@ function boot() {
         state.tried.tap = true;
         updateNudge();
       }
-      placePinA(lng, lat, { name: "Pinned 3D Spot", aglM: state.pinA.aglM });
+      placePinA(lng, lat, { name: "Drilled 3D Core Spot", aglM: state.pinA.aglM });
     });
 
     state.map = map;
@@ -1079,8 +1345,9 @@ function boot() {
     el.fallbackNote.textContent = "3D WebGL map unavailable (" + (err?.message || "no WebGL") + ") — Tilbit 3D math & terrain tiles still active.";
   }
 
-  placePinA(startCenter[0], startCenter[1], { name: startName, aglM: startAgl });
+  placePinA(startPinLon, startPinLat, { name: startName, aglM: startAgl });
   updateNudge();
+  loadLiveUsgsQuakes();
 }
 
 boot();

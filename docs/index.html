@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tilbit — 3D Spatial Addressing Protocol</title>
-  <meta name="description" content="Experience Tilbit's millimeter-scale 3D addressing protocol (ITRF2020 ECEF + 114-bit Morton) over real 3D satellite terrain. Tap anywhere, drag height, compare true 3D distance." />
+  <title>Tilbit — 3D Vertical X-Ray &amp; Spatial Addressing Protocol</title>
+  <meta name="description" content="Explore Tilbit's millimeter-scale 3D addressing protocol (ITRF2020 ECEF + 114-bit Morton) from subsea cables and live 3D earthquakes to NYC subways, One WTC, and FAA airspace." />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -25,7 +25,7 @@
       <div class="brand-pill" title="Tilbit v9 — ITRF2020 3D Addressing">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-name">TILBIT</span>
-        <span class="brand-tag">3D</span>
+        <span class="brand-tag">X-RAY 3D</span>
       </div>
 
       <form id="search-form" class="search-box" role="search">
@@ -47,21 +47,35 @@
       </button>
     </div>
 
-    <!-- Discovery Demo & Toy Strip -->
-    <nav class="demo-strip" aria-label="Interactive 3D Demos">
+    <!-- Signature Vertical X-Ray Worlds + Interactive 3D Demos -->
+    <nav class="demo-strip" aria-label="Vertical X-Ray Worlds and Interactive Demos">
+      <button type="button" class="demo-pill world-pill active" data-world="pacific_xray">Pacific X-Ray</button>
+      <button type="button" class="demo-pill world-pill" data-world="manhattan_xray">Lower Manhattan</button>
+      <button type="button" class="demo-pill" data-demo="hoover_dam">Hoover Dam</button>
       <button type="button" class="demo-pill" data-demo="vertical_stack">Vertical Stack</button>
       <button type="button" class="demo-pill" data-demo="canyon_lift">Canyon Lift</button>
       <button type="button" class="demo-pill" data-demo="drone_field">Drone Field</button>
       <button type="button" id="btn-compare" class="demo-pill compare-pill" aria-pressed="false">Compare 2nd Pin</button>
     </nav>
+
+    <!-- Depth / X-Ray Slice Toggle Strip -->
+    <div class="xray-slice-row" role="group" aria-label="Depth X-Ray Slice Filter">
+      <span class="slice-label">X-Ray Slice:</span>
+      <button type="button" class="slice-pill active" data-slice="all">All Depths</button>
+      <button type="button" class="slice-pill" data-slice="subsurface">Subsurface / Subsea</button>
+      <button type="button" class="slice-pill" data-slice="surface">Surface</button>
+      <button type="button" class="slice-pill" data-slice="airspace">Airspace</button>
+      <span id="usgs-status-badge" class="usgs-badge" title="Live USGS M2.5+ 3D Earthquake Hypocenters">USGS 3D: Loading…</span>
+    </div>
+
     <!-- Reactive Micro-Nudge Discovery Cue -->
     <div id="nudge-pill" class="nudge-pill" role="status" aria-live="polite">
       <span class="nudge-dot" aria-hidden="true"></span>
-      <span id="nudge-text">Drag the height slider — watch 2D GPS freeze while Tilbit moves in 3D</span>
+      <span id="nudge-text">Tap anywhere on the coast or Lower Manhattan to drill a live 3D Vertical Core Sample</span>
     </div>
   </header>
 
-  <!-- Floating Thumb-Friendly Tilbit 3D Address Card (Bottom Sheet on Mobile) -->
+  <!-- Floating Thumb-Friendly Tilbit 3D Address & Vertical Core Card (Bottom Sheet on Mobile) -->
   <section id="address-card" class="address-card" aria-label="Tilbit 3D Address Inspector">
     <button type="button" id="card-toggle" class="sheet-handle" aria-label="Expand or collapse 3D address card" aria-expanded="true">
       <span class="handle-bar" aria-hidden="true"></span>
@@ -69,17 +83,17 @@
 
     <div class="card-header">
       <div class="spot-title-wrap">
-        <h1 id="spot-title" class="spot-title">Hoover Dam Crest</h1>
+        <h1 id="spot-title" class="spot-title">Grover Beach · Bifrost Subsea Landing</h1>
         <span id="spot-elev-summary" class="spot-subtitle">Loading terrain elevation…</span>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Inspector View">
-        <button type="button" id="tab-human" class="mode-tab active" role="tab" aria-selected="true">3D Proof</button>
+        <button type="button" id="tab-human" class="mode-tab active" role="tab" aria-selected="true">3D X-Ray</button>
         <button type="button" id="tab-machine" class="mode-tab" role="tab" aria-selected="false">Machines</button>
       </div>
     </div>
 
     <div id="card-body" class="card-body">
-      <!-- HUMAN / 3D PROOF VIEW -->
+      <!-- HUMAN / 3D X-RAY PROOF VIEW -->
       <div id="pane-human" class="pane">
         <!-- Side-by-side 2D Collision vs Tilbit 3D Proof -->
         <div class="proof-grid">
@@ -88,8 +102,8 @@
               <span class="proof-label">Standard 2D GPS</span>
               <span id="badge-2d-collision" class="pill-warn">Same 2D pin</span>
             </div>
-            <div id="val-latlon" class="mono-val">36.016000, -114.737700</div>
-            <div id="note-2d" class="proof-foot">Blind to underground, floors &amp; airspace</div>
+            <div id="val-latlon" class="mono-val">35.121600, -120.621300</div>
+            <div id="note-2d" class="proof-foot">Blind to subsea cables, subways, quakes &amp; airspace</div>
           </div>
 
           <div id="box-3d" class="proof-box proof-3d">
@@ -98,22 +112,33 @@
               <button type="button" id="btn-copy-morton" class="mini-copy" title="Copy 114-bit Morton address">Copy</button>
             </div>
             <div id="val-morton" class="mono-val accent-text">0x0d531404…622638</div>
-            <div id="val-ecef" class="mono-sub">X -2161478.836 · Y -4691258.626 · Z 3729848.614 m</div>
+            <div id="val-ecef" class="mono-sub">X — · Y — · Z — m</div>
           </div>
+        </div>
+
+        <!-- Live Vertical Core Sample ("Drill Here" Strip) -->
+        <div id="core-panel" class="core-panel">
+          <div class="core-head">
+            <span class="core-title">Vertical Core Sample · Drill Here</span>
+            <span id="core-collision-badge" class="collision-badge">Checking 2D collisions…</span>
+          </div>
+          <div id="core-attribution" class="core-attribution">Source: TeleGeography Submarine Cable Map + NOAA/GEBCO Bathymetry · Live USGS Earthquakes</div>
+          <div id="core-layers" class="core-layers" role="list" aria-label="Vertical layers at this location"></div>
         </div>
 
         <!-- Live Altitude / Depth Slider -->
         <div class="slider-block">
           <div class="slider-top">
-            <span class="slider-label">Height vs. Ground (<span id="val-band">Structure / Rooftop</span>)</span>
-            <span id="val-alt-readout" class="alt-readout">+25.0 m AGL · 374.8 m ASL</span>
+            <span class="slider-label">Height vs. Ground (<span id="val-band">Underground / Subsurface</span>)</span>
+            <span id="val-alt-readout" class="alt-readout">-50.0 m AGL · -44.0 m ASL</span>
           </div>
-          <input id="agl-slider" class="agl-slider" type="range" min="-20" max="250" step="1" value="25" aria-label="Height above or below ground in meters" />
+          <input id="agl-slider" class="agl-slider" type="range" min="-50" max="550" step="1" value="-50" aria-label="Height above or below ground in meters" />
           <div class="preset-row" role="group" aria-label="Height Presets">
-            <button type="button" class="preset-chip" data-agl="-3">Underground -3m</button>
+            <button type="button" class="preset-chip" data-agl="-35">Subway -35m</button>
             <button type="button" class="preset-chip" data-agl="0">Ground 0m</button>
-            <button type="button" class="preset-chip active" data-agl="25">Rooftop +25m</button>
+            <button type="button" class="preset-chip" data-agl="25">Roof +25m</button>
             <button type="button" class="preset-chip" data-agl="90">Drone +90m</button>
+            <button type="button" class="preset-chip" data-agl="386">Tower +386m</button>
           </div>
         </div>
 
