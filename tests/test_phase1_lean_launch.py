@@ -200,6 +200,7 @@ def test_one_toggle_exhaust_strips_all_pii_while_encrypting_vis_enc(phase1_env) 
         publish_physical_exhaust=True,
         producer_pubkey_id="pk-example-rtk-01",
     )
+    owner_secret = out["owner_secret"]
     ing = out["ingest"]
     assert ing["exhaust_published"] is True
     assert ing["advisory_only"] is True
@@ -243,6 +244,7 @@ def test_one_toggle_exhaust_strips_all_pii_while_encrypting_vis_enc(phase1_env) 
         owner_account_id=ACCT_OWNER,
         job_payload=secret_job,
         publish_physical_exhaust=False,
+        owner_secret=owner_secret,
     )
     assert out_off["ingest"]["exhaust_published"] is False
     assert out_off["ingest"]["published_record_id"] is None
@@ -341,6 +343,7 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
             },
         }
     )
+    owner_secret = r2["result"]["structuredContent"]["owner_secret"]
     ing = r2["result"]["structuredContent"]["ingest"]
     assert ing["exhaust_published"] is True
 
@@ -356,11 +359,13 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
                     "grantee_account_id": ACCT_GRANTEE,
                     "bbox": list(IOWA_BBOX),
                     "ttl_sec": 3600,
+                    "owner_secret": owner_secret,
                 },
             },
         }
     )
     grant_id = r3["result"]["structuredContent"]["grant_id"]
+    grant_read_secret = r3["result"]["structuredContent"]["grant_read_secret"]
     decrypted = client.read_shared_slice(
         dataset_id=DS_SPRAY,
         file_id=ing["file_id"],
@@ -369,6 +374,7 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
         attempt_id=ing["attempt_id"],
         grant_id=grant_id,
         grantee_account_id=ACCT_GRANTEE,
+        grant_read_secret=grant_read_secret,
     )
     assert decrypted["owner_name"] == "Confidential Grower"
 
@@ -379,7 +385,7 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
             "method": "tools/call",
             "params": {
                 "name": "revoke_access",
-                "arguments": {"dataset_id": DS_SPRAY, "grant_id": grant_id},
+                "arguments": {"dataset_id": DS_SPRAY, "grant_id": grant_id, "owner_secret": owner_secret},
             },
         }
     )
@@ -394,6 +400,7 @@ def test_mcp_server_and_sdk_four_call_quickstart_with_instant_revocation(phase1_
             attempt_id=ing["attempt_id"],
             grant_id=grant_id,
             grantee_account_id=ACCT_GRANTEE,
+        grant_read_secret=grant_read_secret,
         )
     assert exc_info.value.status_code == 403
     assert exc_info.value.code == "GRANT_REVOKED"

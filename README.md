@@ -27,8 +27,10 @@ mkdir -p /tmp/tilbit-share && cd /tmp/tilbit-share
 curl -fsSL -o bundle.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.json
 curl -fsSL -o key.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.demo-grantee-key.json
 curl -fsSL -o status.json https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/shares/698a0a54-fdc2-499f-9b76-bb43acf4b18c.status.json
-python -m tilbit_v9.portable_share open --bundle bundle.json --grantee-private key.json --status status.json
+python -m tilbit_v9.portable_share open --bundle bundle.json --grantee-private key.json
 ```
+
+Status is read only from the `status_url` fixed in the bundle; a `--status` value that differs from it is refused (`STATUS_SOURCE_MISMATCH`). The status must be signed by the owner's status key pinned in the bundle, and `revoked` must be boolean `false` to open. Plain `http://` status or bundle URLs are refused. The demo shares published at 6abbbdf predate signed status, so with this tree they fail closed with `STATUS_UNTRUSTED` until they are re-exported and republished.
 
 The bundle holds Tier 1 AES-256-GCM ciphertext and the grant key wrapped to the grantee's X25519 public key. It does not hold the owner's master key or the raw grant key. Opening checks the current published status and fails closed with `GRANT_REVOKED` if the grant was revoked, or `STATUS_UNAVAILABLE` if that status cannot be read.
 
@@ -126,7 +128,7 @@ export TILBIT_LOCAL_STORE=$HOME/.tilbit-v9/local-store   # optional; this is the
 .venv/bin/python -m tilbit_v9.local_store roundtrip    # runs all of the above and prints roundtrip_pass
 ```
 
-The same store is available in Python as `tilbit_v9.sdk.LocalFileStore` (`write_spatial_record`, `share_records`, `read_with_grant`, `revoke_grant`, `read_own_record`). When the MCP server starts and PostgreSQL is not reachable, `ingest_spatial_file` (job_payload with `lon`, `lat`, optional `h_m`, `properties`, `data_class`), `share_3d_slice`, `read_shared_slice` (grant_id) and `revoke_access` use this local file store instead of failing with `DATABASE_REQUIRED`. The grant is the `grant_id`; the per-grant key stays in the store, and revocation deletes it, so a later decrypt with that grant fails. Limits: revocation is enforced by this store and cannot erase plaintext a grantee already decrypted and copied before revocation; anyone holding the store's `master.kek` (the owner) can always decrypt. The full PostgreSQL path (multi-record file ingest, credits, bounties, exhaust publishing, LiDAR hydration) is unchanged and is still used whenever PostgreSQL is reachable.
+The same store is available in Python as `tilbit_v9.sdk.LocalFileStore` (`write_spatial_record`, `share_records`, `read_with_grant`, `revoke_grant`, `read_own_record`). When the MCP server starts and PostgreSQL is not reachable, `ingest_spatial_file` (job_payload with `lon`, `lat`, optional `h_m`, `properties`, `data_class`), `share_3d_slice`, `read_shared_slice` (grant_id) and `revoke_access` use this local file store instead of failing with `DATABASE_REQUIRED`. The `grant_id` alone is not enough: the grantee must also present the `grant_read_secret` returned once when the grant was issued. Sharing and revoking require the dataset `owner_secret` returned once by the first write. Only SHA-256 hashes of these secrets are stored. The per-grant key stays in the store, and revocation deletes it, so a later decrypt with that grant fails. Limits: revocation is enforced by this store and cannot erase plaintext a grantee already decrypted and copied before revocation; anyone holding the store's `master.kek` (the owner) can always decrypt. The full PostgreSQL path (multi-record file ingest, credits, bounties, exhaust publishing, LiDAR hydration) is unchanged and is still used whenever PostgreSQL is reachable.
 
 Private ingest and encryption, sharing, and revocation still need a local PostgreSQL 17 + PostGIS 3 database.
 
@@ -243,11 +245,14 @@ ingested = client.ingest_spatial_file(
     publish_physical_exhaust=True)
 
 # 3. Share an exact 3D slice with a partner
+owner_secret = ingested["owner_secret"]   # returned once by the first write; keep it
 grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id,
-                             bbox=(-92.82, 42.88, -92.78, 42.91), ttl_sec=3600)
+                             bbox=(-92.82, 42.88, -92.78, 42.91), ttl_sec=3600,
+                             owner_secret=owner_secret)
+# grant["grant_read_secret"] is returned once; the grantee passes it with grant_id to read_shared_slice
 
 # 4. Revoke access instantly (fail-closed)
-client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"])
+client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"], owner_secret=owner_secret)
 ```
 
 ## Optional: offline vertical-datum grids (PROJ 9.4.1)

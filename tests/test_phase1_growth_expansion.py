@@ -69,9 +69,10 @@ def test_viral_slice_uri_zero_pii_and_fail_closed_revocation() -> None:
                 "height_agl_m": 42.0,
             },
             publish_physical_exhaust=True,
-        )["ingest"]
-
-        grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id)
+        )
+        owner_secret = ing["owner_secret"]
+        ing = ing["ingest"]
+        grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id, owner_secret=owner_secret)
         slice_uri = grant["slice_uri"]
         assert slice_uri.startswith("tilbit://slice/")
         assert resolve_slice_uri(slice_uri) == grant["grant_id"]
@@ -94,11 +95,12 @@ def test_viral_slice_uri_zero_pii_and_fail_closed_revocation() -> None:
             attempt_id=ing["attempt_id"],
             slice_uri=slice_uri,
             grantee_account_id=grantee_id,
+            grant_read_secret=grant["grant_read_secret"],
         )
         assert dec["feature_type"] == "GUY_WIRE_OBSTACLE"
 
         # Revoking kills the viral slice link fail-closed (403 GRANT_REVOKED)
-        client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"])
+        client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"], owner_secret=owner_secret)
         with pytest.raises(GrantAccessError) as exc:
             client.read_shared_slice(
                 dataset_id=dataset_id,
@@ -108,6 +110,7 @@ def test_viral_slice_uri_zero_pii_and_fail_closed_revocation() -> None:
                 attempt_id=ing["attempt_id"],
                 slice_uri=slice_uri,
                 grantee_account_id=grantee_id,
+                grant_read_secret=grant["grant_read_secret"],
             )
         assert exc.value.status_code == 403
         assert "GRANT_REVOKED" in str(exc.value)

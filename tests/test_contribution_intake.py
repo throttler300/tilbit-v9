@@ -8,6 +8,18 @@ PUBLIC_GEOJSON = Path("/workspace/tilbit-ingest-src/ne_10m_airports.geojson")
 PUBLIC_PORTS = Path("/workspace/tilbit-ingest-src/ne_10m_ports.geojson")
 
 
+def _inbox(root, src):
+    """Copy a public source file into the contribution inbox (<intake root>/inbox) and return it."""
+    import shutil
+    src = Path(src)
+    box = Path(root) / "inbox"
+    box.mkdir(parents=True, exist_ok=True)
+    dst = box / src.name
+    if src.is_file():
+        shutil.copyfile(src, dst)
+    return dst
+
+
 def test_intake_returns_submission_id_and_stores_received(tmp_path):
     assert PUBLIC_GEOJSON.is_file()
     source = json.loads(PUBLIC_GEOJSON.read_text())
@@ -15,7 +27,7 @@ def test_intake_returns_submission_id_and_stores_received(tmp_path):
     assert source["features"]
     root = tmp_path / "intake"
     out = submit_public_dataset(
-        PUBLIC_GEOJSON,
+        _inbox(root, PUBLIC_GEOJSON),
         intake_root=root,
         source="https://github.com/nvkelso/natural-earth-vector",
         license="public domain",
@@ -33,7 +45,7 @@ def test_intake_returns_submission_id_and_stores_received(tmp_path):
 def test_intake_stores_a_second_public_geojson(tmp_path):
     root = tmp_path / "intake"
     out = submit_public_dataset(
-        PUBLIC_PORTS,
+        _inbox(root, PUBLIC_PORTS),
         intake_root=root,
         source="https://github.com/nvkelso/natural-earth-vector",
         license="public domain",
@@ -85,7 +97,7 @@ def test_accepted_wgs84_submission_normalizes_to_itrf2020_ecef(tmp_path):
 
     root = tmp_path / "intake"
     sub = submit_public_dataset(
-        PUBLIC_GEOJSON,
+        _inbox(root, PUBLIC_GEOJSON),
         intake_root=root,
         source="https://github.com/nvkelso/natural-earth-vector",
         license="public domain",
@@ -124,7 +136,7 @@ def test_normalization_matches_4d_geodesy_vector_6319_epoch_2010(tmp_path):
     src.write_text(json.dumps({"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [-93.125, 42.875, 310.5]}}
     ]}))
-    sub = submit_public_dataset(src, intake_root=root, source="geodesy test vector", license="public domain")
+    sub = submit_public_dataset(_inbox(root, src), intake_root=root, source="geodesy test vector", license="public domain")
     out = normalize_submission_to_itrf2020(
         sub["submission_id"], intake_root=root,
         source_crs="EPSG:6319", coord_epoch_microyr=2_010_000_000,
@@ -149,7 +161,7 @@ def test_stored_contribution_is_vis_pub_with_contributor_source_license(tmp_path
 
     root = tmp_path / "intake"
     sub = submit_public_dataset(
-        PUBLIC_PORTS,
+        _inbox(root, PUBLIC_PORTS),
         intake_root=root,
         source="https://github.com/nvkelso/natural-earth-vector",
         license="public domain",
@@ -186,7 +198,7 @@ def test_public_query_over_contribution_area_returns_it(tmp_path, monkeypatch):
     root = tmp_path / "intake"
     monkeypatch.setenv("TILBIT_CONTRIBUTION_ROOT", str(root))
     sub = submit_public_dataset(
-        PUBLIC_GEOJSON,
+        _inbox(root, PUBLIC_GEOJSON),
         intake_root=root,
         source="https://github.com/nvkelso/natural-earth-vector",
         license="public domain",
@@ -257,14 +269,14 @@ def test_stdio_mcp_lists_intake_tool_and_accepts_licensed_submission_without_pos
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
             "name": "submit_public_dataset",
             "arguments": {
-                "path": str(PUBLIC_PORTS),
+                "path": str(_inbox(root, PUBLIC_PORTS)),
                 "source": "https://github.com/nvkelso/natural-earth-vector",
                 "license": "public domain",
                 "contributor_id": "outside-mcp-contributor",
             }}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
             "name": "submit_public_dataset",
-            "arguments": {"path": str(PUBLIC_PORTS), "source": "https://github.com/nvkelso/natural-earth-vector", "license": ""}}},
+            "arguments": {"path": str(_inbox(root, PUBLIC_PORTS)), "source": "https://github.com/nvkelso/natural-earth-vector", "license": ""}}},
     ], tmp_path, root)
     by_id = {r["id"]: r for r in replies}
     names = [t["name"] for t in by_id[2]["result"]["tools"]]
@@ -304,7 +316,7 @@ def test_give_to_get_credits_verified_contribution_not_unverified(tmp_path):
         ledger.ensure_account(conn, account_id=acct_unverified, free_pub_query_cap=5)
 
         sub = submit_public_dataset(
-            PUBLIC_GEOJSON, intake_root=root,
+            _inbox(root, PUBLIC_GEOJSON), intake_root=root,
             source="https://github.com/nvkelso/natural-earth-vector",
             license="public domain", contributor_id=acct_verified,
         )
@@ -321,7 +333,7 @@ def test_give_to_get_credits_verified_contribution_not_unverified(tmp_path):
 
         # Unverified: accepted and received, but never stored as a vis=pub contribution.
         sub2 = submit_public_dataset(
-            PUBLIC_PORTS, intake_root=root,
+            _inbox(root, PUBLIC_PORTS), intake_root=root,
             source="https://github.com/nvkelso/natural-earth-vector",
             license="public domain", contributor_id=acct_unverified,
         )

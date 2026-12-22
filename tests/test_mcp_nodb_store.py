@@ -58,7 +58,7 @@ def test_ingest_spatial_file_stores_vis_enc_readable_only_with_owner_key(tmp_pat
     assert "-87.6298" not in raw
 
     own = LocalFileStore(store).read_own_record(
-        record_id=ingest["record_id"], owner_account_id="owner"
+        record_id=ingest["record_id"], owner_account_id="owner", owner_secret=body.get("owner_secret")
     )
     assert own["properties"]["secret_value"] == "needle-owner-only"
 
@@ -82,12 +82,16 @@ def test_share_3d_slice_returns_grant_and_scoped_slice(tmp_path: Path) -> None:
                 "properties": {"secret_value": 42, "layer": "public_parcels"},
             },
         }),
-        _call(2, "share_3d_slice", {"dataset_id": "mcp-share", "grantee_account_id": "bob"}),
     ], store)
-    grant = _content(replies[1])
+    os_ = _content(replies[0])["owner_secret"]
+    shared = _mcp([
+        _call(2, "share_3d_slice", {"dataset_id": "mcp-share", "grantee_account_id": "bob", "owner_secret": os_}),
+    ], store)
+    grant = _content(shared[0])
     assert grant["grant_id"]
     read = _mcp([
-        _call(3, "read_shared_slice", {"grant_id": grant["grant_id"], "grantee_account_id": "bob"}),
+        _call(3, "read_shared_slice", {"grant_id": grant["grant_id"], "grantee_account_id": "bob",
+                                       "grant_read_secret": grant["grant_read_secret"]}),
     ], store)
     records = _content(read[0])["records"]
     assert len(records) == 1
@@ -103,15 +107,19 @@ def test_revoke_access_makes_later_read_grant_revoked(tmp_path: Path) -> None:
             "owner_account_id": "owner",
             "job_payload": {"lon": -87.6298, "lat": 41.8781, "properties": {"secret_value": 7}},
         }),
-        _call(2, "share_3d_slice", {"dataset_id": "mcp-revoke", "grantee_account_id": "bob"}),
     ], store)
-    gid = _content(replies[1])["grant_id"]
+    os_ = _content(replies[0])["owner_secret"]
+    shared = _mcp([
+        _call(2, "share_3d_slice", {"dataset_id": "mcp-revoke", "grantee_account_id": "bob", "owner_secret": os_}),
+    ], store)
+    gid = _content(shared[0])["grant_id"]
+    grs = _content(shared[0])["grant_read_secret"]
     revoked = _mcp([
-        _call(3, "revoke_access", {"dataset_id": "mcp-revoke", "grant_id": gid}),
+        _call(3, "revoke_access", {"dataset_id": "mcp-revoke", "grant_id": gid, "owner_secret": os_}),
     ], store)
     assert _content(revoked[0])["grant_key_deleted"] is True
     after = _mcp([
-        _call(4, "read_shared_slice", {"grant_id": gid, "grantee_account_id": "bob"}),
+        _call(4, "read_shared_slice", {"grant_id": gid, "grantee_account_id": "bob", "grant_read_secret": grs}),
     ], store)
     assert "GRANT_REVOKED" in after[0]["error"]["message"]
 

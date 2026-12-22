@@ -126,8 +126,10 @@ def test_new_accounts_quickstart_flow_revoke_fails_closed(env):
         owner_account_id=owner,
         job_payload={"feature_type": "guy_wire", "lon_deg": -92.801, "lat_deg": 42.895, "owner_name": "Confidential Grower"},
         publish_physical_exhaust=True,
-    )["ingest"]
-    grant = client.share_3d_slice(dataset_id=ds, grantee_account_id=grantee)
+    )
+    owner_secret = ing["owner_secret"]
+    ing = ing["ingest"]
+    grant = client.share_3d_slice(dataset_id=ds, grantee_account_id=grantee, owner_secret=owner_secret)
     read_args = dict(
         dataset_id=ds,
         file_id=ing["file_id"],
@@ -136,12 +138,13 @@ def test_new_accounts_quickstart_flow_revoke_fails_closed(env):
         attempt_id=ing["attempt_id"],
         grant_id=grant["grant_id"],
         grantee_account_id=canonical_account_id(grantee),
+        grant_read_secret=grant["grant_read_secret"],
     )
     assert client.read_shared_slice(**read_args)["owner_name"] == "Confidential Grower"
     # Stored bytes are TB9S ciphertext, not plaintext
     stored = client.store.get(f"vis_enc/{ds}/{ing['file_id']}.tb9s")
     assert b"Confidential Grower" not in stored
-    _call(server, "revoke_access", {"dataset_id": ds, "grant_id": grant["grant_id"]})
+    _call(server, "revoke_access", {"dataset_id": ds, "grant_id": grant["grant_id"], "owner_secret": owner_secret})
     with pytest.raises(GrantAccessError) as ei:
         client.read_shared_slice(**read_args)
     assert ei.value.status_code == 403

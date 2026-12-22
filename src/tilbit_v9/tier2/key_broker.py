@@ -36,12 +36,19 @@ class KeyBroker:
         self,
         store: LocalWormObjectStore,
         kek: bytes,
-        cursor_secret: bytes = b"tilbit-v9-cursor-hmac-secret-32b",
+        cursor_secret: bytes | None = None,
     ) -> None:
         if len(kek) != 32:
             raise ValueError("KEK must be 32 bytes")
         self.store = store
         self._kek = kek
+        if cursor_secret is None:
+            # No constant in source: random secret persisted 0600 beside the KEK.
+            from tilbit_v9.caller_auth import default_key_dir, load_or_create_private_key
+
+            cursor_secret = load_or_create_private_key(default_key_dir() / "cursor_hmac.key", 32)
+        if len(cursor_secret) < 32:
+            raise ValueError("cursor secret must be at least 32 bytes")
         self._cursor_secret = cursor_secret
 
     # ------------------------------------------------------------------
@@ -313,6 +320,48 @@ class KeyBroker:
             raise GrantAccessError("GRANT_REVOKED", 403, f"Grant {grant_id} is revoked")
         if expires_at_us is not None and expires_at_us <= now:
             raise GrantAccessError("GRANT_EXPIRED", 403, f"Grant {grant_id} expired at {expires_at_us}")
+
+    def enforce_grant_scope(
+        self,
+        conn: psycopg.Connection,
+        *,
+        dataset_id: str,
+        grant_id: str,
+        data_class: str | None,
+        lon: float | None,
+        lat: float | None,
+    ) -> None:
+        """Enforce the grant's stored allowed_classes and bbox on the record being read.
+
+        Fails closed when the class is unknown, when the job has no coordinates, or when
+        the coordinates fall outside the granted bbox (antimeridian-crossing boxes
+        supported when bbox_w > bbox_e).
+        """
+        row = conn.execute(
+            """
+            SELECT allowed_classes, bbox_w, bbox_s, bbox_e, bbox_n
+            FROM grants WHERE grant_id = %s AND dataset_id = %s
+            """,
+            (grant_id, dataset_id),
+        ).fetchone()
+        if row is None:
+            raise GrantAccessError("GRANT_NOT_FOUND", 403, f"Grant {grant_id} not found")
+        allowed, bw, bs, be, bn = row
+        allowed_set = {str(c).strip() for c in (allowed or [])}
+        if data_class is None or str(data_class).strip() not in allowed_set:
+            raise GrantAccessError(
+                "GRANT_SCOPE_CLASS", 403, f"Grant {grant_id} does not allow data class {data_class!r}"
+            )
+        if lon is None or lat is None:
+            raise GrantAccessError(
+                "GRANT_SCOPE_BBOX", 403, "Record location unknown; cannot confirm it is inside the grant bbox"
+            )
+        bw, bs, be, bn = float(bw), float(bs), float(be), float(bn)
+        in_lon = (bw <= lon <= be) if bw <= be else (lon >= bw or lon <= be)
+        if not (in_lon and bs <= lat <= bn):
+            raise GrantAccessError(
+                "GRANT_SCOPE_BBOX", 403, f"Record is outside the bbox granted by grant {grant_id}"
+            )
 
     # ------------------------------------------------------------------
     # Grant-Scoped Pagination Cursors (P2 #3 / T6 Zero Collateral 409)

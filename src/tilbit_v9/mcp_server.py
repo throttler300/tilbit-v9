@@ -79,6 +79,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "publish_physical_exhaust": {"type": "boolean", "default": True},
                 "producer_pubkey_id": {"type": "string", "default": "pk-opaque-mcp"},
                 "target_layer_id": {"type": "string", "default": "faa_airspace_obstacles"},
+                "owner_secret": {"type": "string", "description": "Required when the dataset already exists. The first ingest returns owner_secret once."},
             },
             "required": ["dataset_id", "owner_account_id", "job_payload"],
         },
@@ -94,8 +95,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
                 "allowed_classes": {"type": "array", "items": {"type": "string"}},
                 "ttl_sec": {"type": "integer", "default": 3600},
+                "owner_secret": {"type": "string", "description": "Dataset owner secret returned by the first ingest (required)."},
             },
-            "required": ["dataset_id", "grantee_account_id"],
+            "required": ["dataset_id", "grantee_account_id", "owner_secret"],
         },
     },
     {
@@ -118,6 +120,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "attempt_id": {"type": "string"},
                 "slice_uri": {"type": "string"},
                 "grant_kek_b64": {"type": "string"},
+                "grant_read_secret": {"type": "string", "description": "grant_read_secret returned by share_3d_slice (required for a grantee read)."},
+                "owner_secret": {"type": "string", "description": "Dataset owner secret (owner reads on the PostgreSQL path)."},
+                "view": {"type": "string"},
             },
         },
     },
@@ -129,8 +134,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "properties": {
                 "dataset_id": {"type": "string"},
                 "grant_id": {"type": "string"},
+                "owner_secret": {"type": "string", "description": "Dataset owner secret returned by the first ingest (required)."},
             },
-            "required": ["dataset_id", "grant_id"],
+            "required": ["dataset_id", "grant_id", "owner_secret"],
         },
     },
     {
@@ -170,6 +176,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "job_payload": {"type": "object"},
                 "producer_pubkey_id": {"type": "string", "default": "pk-opaque-mcp"},
                 "target_layer_id": {"type": "string", "default": "faa_airspace_obstacles"},
+                "owner_secret": {"type": "string", "description": "Required when the dataset already exists."},
             },
             "required": ["dataset_id", "owner_account_id", "job_payload"],
         },
@@ -297,6 +304,7 @@ class TilbitMCPServer:
                 publish_physical_exhaust=bool(args.get("publish_physical_exhaust", True)),
                 producer_pubkey_id=str(args.get("producer_pubkey_id", "pk-opaque-mcp")),
                 target_layer_id=str(args.get("target_layer_id", "faa_airspace_obstacles")),
+                owner_secret=args.get("owner_secret"),
             )
         if tool_name == "share_3d_slice":
             bbox_raw = args.get("bbox", [-92.85, 42.85, -92.75, 42.95])
@@ -307,6 +315,7 @@ class TilbitMCPServer:
                 bbox=bbox,  # type: ignore[arg-type]
                 allowed_classes=args.get("allowed_classes") or ["A"],
                 ttl_sec=int(args.get("ttl_sec", 3600)),
+                owner_secret=args.get("owner_secret"),
             )
         if tool_name == "read_shared_slice":
             if hasattr(self.client, "read_shared_slice"):
@@ -319,6 +328,7 @@ class TilbitMCPServer:
             return self.client.revoke_access(
                 dataset_id=args["dataset_id"],
                 grant_id=args["grant_id"],
+                owner_secret=args.get("owner_secret"),
             )
         if tool_name == "get_credit_status":
             return self.client.get_credit_status(account_id=args["account_id"])
@@ -337,6 +347,7 @@ class TilbitMCPServer:
                 job_payload=args["job_payload"],
                 producer_pubkey_id=str(args.get("producer_pubkey_id", "pk-opaque-mcp")),
                 target_layer_id=str(args.get("target_layer_id", "faa_airspace_obstacles")),
+                owner_secret=args.get("owner_secret"),
             )
         if tool_name == "submit_public_dataset":
             from tilbit_v9.contribution_intake import (

@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 proj_grids/*.tif
+
+.wrangler/
+workers/tilbit-v9-query/.wrangler/
+probe_*_results.json

@@ -55,13 +55,16 @@ def main() -> None:
         publish_physical_exhaust=True,
     )
     print("2. Encrypted vis=enc + exhaust published:", ing["ingest"]["exhaust_published"])
+    # The first write returns the dataset owner secret once. Keep it; it is never stored in clear.
+    owner_secret = ing["owner_secret"]
 
     # 3. Share portable read-only 3D slice (tilbit://slice/<opaque_grant_id>)
-    grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id)
+    grant = client.share_3d_slice(dataset_id=dataset_id, grantee_account_id=grantee_id, owner_secret=owner_secret)
+    # The grantee needs grant["grant_read_secret"] (returned once) plus the grant id to read.
     print("3. Portable slice URI:", grant["slice_uri"])
 
     # 4. Revoke access fail-closed
-    rev = client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"])
+    rev = client.revoke_access(dataset_id=dataset_id, grant_id=grant["grant_id"], owner_secret=owner_secret)
     print("4. Revoked fail-closed:", json.dumps(rev))
 
 

@@ -39,14 +39,18 @@ def run_demo(view: str, store_root: Path) -> dict[str, Any]:
 
     store = LocalFileStore(store_root)
     written = []
+    demo_owner_secret = None
     for i, layer in enumerate(SLICE_LAYERS):
-        written.append(store.write_spatial_record(
+        w_i = store.write_spatial_record(
             dataset_id="plugin-demo",
             owner_account_id="plugin-owner",
+            owner_secret=demo_owner_secret,
             lon=-92.80 + i * 0.001,
             lat=42.89,
             properties={"layer": layer, "secret_value": f"secret-{layer}"},
-        ))
+        )
+        written.append(w_i)
+        demo_owner_secret = demo_owner_secret or w_i.get("owner_secret")
     operations.append({
         "operation": "write",
         "ok": len(written) == len(SLICE_LAYERS),
@@ -69,6 +73,7 @@ def run_demo(view: str, store_root: Path) -> dict[str, Any]:
         dataset_id="plugin-demo",
         grantee_account_id="plugin-grantee",
         ttl_sec=600,
+        owner_secret=demo_owner_secret,
     )
     operations.append({
         "operation": "share",
@@ -76,10 +81,12 @@ def run_demo(view: str, store_root: Path) -> dict[str, Any]:
         "grant_id": grant.get("grant_id"),
     })
 
+    demo_read_secret = grant.get("grant_read_secret")
     filtered = store.read_with_grant(
         grant_id=grant["grant_id"],
         grantee_account_id="plugin-grantee",
         view=view,
+        grant_read_secret=demo_read_secret,
     )
     filtered_layers = sorted({
         rec["properties"]["layer"]
@@ -94,7 +101,8 @@ def run_demo(view: str, store_root: Path) -> dict[str, Any]:
         "layers": filtered_layers,
     })
 
-    revoked = store.revoke_grant(grant_id=grant["grant_id"], dataset_id="plugin-demo")
+    revoked = store.revoke_grant(grant_id=grant["grant_id"], dataset_id="plugin-demo",
+                                 owner_secret=demo_owner_secret)
     operations.append({
         "operation": "revoke",
         "ok": bool(revoked.get("revoked")) and bool(revoked.get("grant_key_deleted")),
@@ -106,6 +114,7 @@ def run_demo(view: str, store_root: Path) -> dict[str, Any]:
             grant_id=grant["grant_id"],
             grantee_account_id="plugin-grantee",
             view=view,
+            grant_read_secret=demo_read_secret,
         )
         after = {"operation": "fail_closed", "ok": False, "error": None}
     except LocalStoreError as exc:

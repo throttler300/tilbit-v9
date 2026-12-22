@@ -64,23 +64,27 @@ def test_grantee_shared_slice_view_returns_only_that_views_layers(tmp_path: Path
         "fema_floodplains",
         "coarse_elevation_ned",
     ]
+    owner_secret = None
     for i, layer in enumerate(layers):
-        store.write_spatial_record(
+        w_i = store.write_spatial_record(
             dataset_id="slice",
+            owner_secret=owner_secret,
             owner_account_id="alice",
             lon=-92.80 + i * 0.001,
             lat=42.89,
             properties={"layer": layer, "marker": layer},
         )
-    grant = store.share_records(dataset_id="slice", grantee_account_id="bob")
+        owner_secret = owner_secret or w_i.get("owner_secret")
+    grant = store.share_records(dataset_id="slice", grantee_account_id="bob", owner_secret=owner_secret)
     gid = grant["grant_id"]
-    full = store.read_with_grant(grant_id=gid, grantee_account_id="bob")
+    grs = grant["grant_read_secret"]
+    full = store.read_with_grant(grant_id=gid, grantee_account_id="bob", grant_read_secret=grs)
     assert {rec["properties"]["layer"] for rec in full["records"]} == set(layers)
     assert len(full["records"]) == len(layers)
 
     seen = []
     for view in VIEWS:
-        got = store.read_with_grant(grant_id=gid, grantee_account_id="bob", view=view)
+        got = store.read_with_grant(grant_id=gid, grantee_account_id="bob", view=view, grant_read_secret=grs)
         returned = {rec["properties"]["layer"] for rec in got["records"]}
         assert returned == set(VIEW_PRESET_LAYERS[view]), (view, sorted(returned))
         assert got["view"] == view
@@ -88,5 +92,6 @@ def test_grantee_shared_slice_view_returns_only_that_views_layers(tmp_path: Path
     assert len(set(seen)) > 1
 
     adapter = __import__("tilbit_v9.local_store", fromlist=["LocalFileStoreMCPAdapter"]).LocalFileStoreMCPAdapter(tmp_path / "store")
-    via_adapter = adapter.read_shared_slice(grant_id=gid, grantee_account_id="bob", view="elevation_profile")
+    via_adapter = adapter.read_shared_slice(grant_id=gid, grantee_account_id="bob", view="elevation_profile",
+                                                     grant_read_secret=grs)
     assert {rec["properties"]["layer"] for rec in via_adapter["records"]} == set(VIEW_PRESET_LAYERS["elevation_profile"])

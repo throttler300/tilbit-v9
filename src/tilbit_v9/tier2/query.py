@@ -105,6 +105,15 @@ def query_dataset(
         ).fetchall()
 
     matched: list[QueryRow] = []
+    grant_scope: tuple[set[str], float, float, float, float] | None = None
+    if visibility != "public" and grant_id is not None and caller_account_id != owner_id:
+        srow = conn.execute(
+            "SELECT allowed_classes, bbox_w, bbox_s, bbox_e, bbox_n FROM grants WHERE grant_id = %s AND dataset_id = %s",
+            (grant_id, dataset_id),
+        ).fetchone()
+        if srow is None:
+            raise GrantAccessError("GRANT_NOT_FOUND", 403, f"Grant {grant_id} not found")
+        grant_scope = ({str(c).strip() for c in (srow[0] or [])}, float(srow[1]), float(srow[2]), float(srow[3]), float(srow[4]))
     for fid_u, pq_key, mk_key, dek_u, nonce_b64, expected_root_hex in file_rows:
         fid = str(fid_u)
         dek_id = str(dek_u) if dek_u is not None else None
@@ -166,6 +175,19 @@ def query_dataset(
             else:
                 props = json.loads(row["properties_json"])
                 wkb = bytes.fromhex(row["canonical_geometry_wkb_hex"])
+
+            if grant_scope is not None:
+                # Enforce the grant's stored allowed_classes and bbox on every returned row.
+                allowed, bw, bs, be, bn = grant_scope
+                if str(row["data_class"]).strip() not in allowed:
+                    continue
+                from shapely import from_wkb
+
+                geom = from_wkb(bytes(wkb))
+                lon, lat = float(geom.x), float(geom.y)
+                in_lon = (bw <= lon <= be) if bw <= be else (lon >= bw or lon <= be)
+                if not (in_lon and bs <= lat <= bn):
+                    continue
 
             # Verify Level 1 TBM9 inclusion proof on every returned row
             l1_pre = build_l1_leaf_preimage(

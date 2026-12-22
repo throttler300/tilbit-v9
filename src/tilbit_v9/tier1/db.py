@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import date
 from pathlib import Path
@@ -12,9 +13,66 @@ import psycopg
 DEFAULT_MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
 
 
+APP_ROLE = os.environ.get("TILBIT_PG_APP_ROLE", "tilbit_app")
+
+
 def connect(dbname: str = "tilbit_v9_core_test", **kwargs: object) -> psycopg.Connection:
-    """Open a psycopg 3 connection to local PostgreSQL 17."""
+    """Open an application connection as the non-superuser role tilbit_app (peer map from the OS user).
+
+    Pass user= explicitly for admin work. If the role or the peer map is not set up, fall back to
+    the OS user so existing setups keep working.
+    """
+    if "user" not in kwargs and APP_ROLE:
+        try:
+            return psycopg.connect(dbname=dbname, user=APP_ROLE, **kwargs)
+        except psycopg.OperationalError:
+            pass
     return psycopg.connect(dbname=dbname, **kwargs)
+
+
+def admin_connect(dbname: str, **kwargs: object) -> psycopg.Connection:
+    """Open a connection as the database owner / admin OS user (migrations, grants)."""
+    return psycopg.connect(dbname=dbname, **kwargs)
+
+
+def harden_app_role(dbname: str, app_role: str = "tilbit_app") -> None:
+    """Grant the app role DML only, and enable row security on every application table.
+
+    The app role is not a superuser, owns nothing, cannot create roles or databases, and cannot
+    change schema. Row security is enabled with an explicit policy for the app role and PUBLIC;
+    the owner (admin) keeps full access. This removes superuser powers from the application path.
+    """
+    with admin_connect(dbname, autocommit=True) as conn:
+        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (app_role,)).fetchone():
+            return
+        conn.execute(f'GRANT CONNECT ON DATABASE "{dbname}" TO "{app_role}"')
+        rows = conn.execute(
+            """
+            SELECT n.nspname, c.relname, c.relkind
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p')
+              AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+              AND c.relname <> 'spatial_ref_sys'
+            """
+        ).fetchall()
+        for schema in ("public", "metering", "billing"):
+            if conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = %s", (schema,)).fetchone():
+                conn.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{app_role}"')
+        for schema, name, _kind in rows:
+            q = f'"{schema}"."{name}"'
+            conn.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON {q} TO "{app_role}"')
+            conn.execute(f'ALTER TABLE {q} ENABLE ROW LEVEL SECURITY')
+            pol = f"tilbit_app_all"
+            exists = conn.execute(
+                "SELECT 1 FROM pg_policies WHERE schemaname = %s AND tablename = %s AND policyname = %s",
+                (schema, name, pol),
+            ).fetchone()
+            if not exists:
+                conn.execute(f'CREATE POLICY {pol} ON {q} FOR ALL TO "{app_role}" USING (true) WITH CHECK (true)')
+        conn.execute(
+            f'GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public, metering, billing TO "{app_role}"'
+        )
+        conn.execute(f'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public, metering, billing TO "{app_role}"')
 
 
 def recreate_database(dbname: str, admin_db: str = "postgres") -> None:
@@ -37,6 +95,10 @@ def apply_migrations(
     migrations_dir: Path = DEFAULT_MIGRATIONS_DIR,
 ) -> list[str]:
     """Apply all *.sql migrations in lexicographical order and record in schema_migrations."""
+    if conn.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0] is not True:
+        # Migrations create extensions and schemas: run them as the admin, then grant the app role.
+        with admin_connect(conn.info.dbname, autocommit=conn.autocommit) as adm:
+            return apply_migrations(adm, migrations_dir)
     files = sorted(p for p in migrations_dir.glob("*.sql") if p.is_file())
     applied: list[str] = []
 
@@ -59,6 +121,11 @@ def apply_migrations(
                 """,
                 (version, now_us),
             )
+    try:
+        dbname = conn.info.dbname
+        harden_app_role(dbname)
+    except Exception:  # noqa: BLE001  (hardening is best effort only if the role is absent)
+        raise
     return applied
 
 

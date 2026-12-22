@@ -16,6 +16,35 @@ def default_intake_root() -> Path:
     return Path.home() / ".tilbit-v9" / "contributions"
 
 
+INBOX_DIRNAME = "inbox"
+
+
+def contribution_inbox(intake_root: str | Path | None = None) -> Path:
+    """Directory submissions must be placed in: $TILBIT_CONTRIBUTION_INBOX or <intake root>/inbox."""
+    env = os.environ.get("TILBIT_CONTRIBUTION_INBOX")
+    if env:
+        return Path(env)
+    root = Path(intake_root) if intake_root is not None else default_intake_root()
+    return root / INBOX_DIRNAME
+
+
+def _require_inbox_path(path: str | Path, intake_root: str | Path | None) -> Path:
+    """Only regular files inside the contribution inbox may be read (no arbitrary local file read)."""
+    inbox = contribution_inbox(intake_root)
+    try:
+        inbox_resolved = inbox.resolve(strict=True)
+        candidate = Path(path).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(
+            f"REJECTED: submission path must be an existing file inside the contribution inbox {inbox}"
+        ) from exc
+    if not candidate.is_relative_to(inbox_resolved) or not candidate.is_file():
+        raise ValueError(
+            f"REJECTED: submission path must be an existing file inside the contribution inbox {inbox}"
+        )
+    return candidate
+
+
 def submit_public_dataset(
     path: str | Path,
     *,
@@ -24,11 +53,11 @@ def submit_public_dataset(
     license: str | None = None,
     contributor_id: str | None = None,
 ) -> dict[str, Any]:
-    source_path = Path(path)
     if not str(source or "").strip():
         raise ValueError("REJECTED: submission has no source")
     if not str(license or "").strip():
         raise ValueError("REJECTED: submission has no license")
+    source_path = _require_inbox_path(path, intake_root)
     if not source_path.is_file():
         raise FileNotFoundError(str(source_path))
     raw = source_path.read_bytes()
@@ -38,7 +67,8 @@ def submit_public_dataset(
     root = Path(intake_root) if intake_root is not None else default_intake_root()
     submission_id = str(uuid4())
     dest_dir = root / submission_id
-    dest_dir.mkdir(parents=True, exist_ok=False)
+    dest_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
+    os.chmod(dest_dir, 0o700)
     stored_file = dest_dir / source_path.name
     stored_file.write_bytes(raw)
     record = {

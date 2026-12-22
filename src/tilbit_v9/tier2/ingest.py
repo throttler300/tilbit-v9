@@ -260,7 +260,9 @@ def ingest_records(
         if not is_enc:
             prepared.sort(key=lambda item: (item["morton"], item["rec"].record_id))
         elif privacy_tier == "COARSE_INDEX":
-            prepared.sort(key=lambda item: (item["morton"][:14], item["rec"].record_id))
+            # Encrypted rows carry no clear morton prefix, and row order must not leak one either:
+            # order by record_id (random UUID), same as the other encrypted tiers.
+            prepared.sort(key=lambda item: item["rec"].record_id)
         else:
             prepared.sort(key=lambda item: item["rec"].record_id)
 
@@ -319,7 +321,7 @@ def ingest_records(
                     "vertical_datum": r.vertical_datum,
                     "transform_pipeline_id": transform_pipeline_id,
                     "primary_tile": item["primary_tile"],
-                    "morton_114": item["morton"][:14] if privacy_tier == "COARSE_INDEX" else None,
+                    "morton_114": None,  # encrypted rows: no clear morton prefix (14 chars locate to ~3 m)
                     "encrypted_envelope_b64": base64.b64encode(enc_env).decode("ascii"),
                     "payload_sha256": payload_sha.hex(),
                     "plaintext_commitment": item["pt_comm"].hex(),
@@ -406,10 +408,13 @@ def ingest_records(
         store.put_immutable(r2_parquet_key, file_payload)
         store.put_immutable(r2_merkle_key, merkle_bytes)
 
-        lon_min = min(lons) if privacy_tier != "TILE_ONLY" else None
-        lon_max = max(lons) if privacy_tier != "TILE_ONLY" else None
-        lat_min = min(lats) if privacy_tier != "TILE_ONLY" else None
-        lat_max = max(lats) if privacy_tier != "TILE_ONLY" else None
+        # Encrypted (vis=enc / vis=granted) files never store exact coordinate bounds in
+        # plaintext metadata, whatever the privacy tier. Public files keep their bounds.
+        keep_bounds = (not is_enc) and privacy_tier != "TILE_ONLY"
+        lon_min = min(lons) if keep_bounds else None
+        lon_max = max(lons) if keep_bounds else None
+        lat_min = min(lats) if keep_bounds else None
+        lat_max = max(lats) if keep_bounds else None
         nonce_b64 = base64.b64encode(nonce_prefix).decode("ascii") if nonce_prefix else None
 
         # Immutable WORM commit receipt (for DR Step 2c)

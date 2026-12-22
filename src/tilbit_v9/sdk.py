@@ -12,14 +12,23 @@ LocalWormObjectStore, Draft 31 TB9S AES-256-GCM, and DatasetKeyGate (KeyBroker):
 from __future__ import annotations
 
 import json
+import os
 import time
+from pathlib import Path
 from dataclasses import asdict
 from typing import Any
 from uuid import uuid4
 
 import psycopg
 
+from tilbit_v9.caller_auth import (
+    CallerAuthError,
+    PgAuthStore,
+    default_key_dir,
+    load_or_create_private_key,
+)
 from tilbit_v9.tier1.crypto import tb9s_decrypt_stream
+from tilbit_v9.tier2.contribution_protocol import canonical_account_id
 from tilbit_v9.tier2.contribution_protocol import (
     ensure_free_account_row,
     ContributorRoyaltyEngine,
@@ -36,6 +45,44 @@ from tilbit_v9.tier2.growth_expansion import (
 from tilbit_v9.tier2.key_broker import KeyBroker
 from tilbit_v9.tier2.public_data_capture import PublicDataCaptureEngine
 from tilbit_v9.tier2.storage import LocalWormObjectStore
+
+
+def _database_instance_key(conn: psycopg.Connection) -> str:
+    """Identify this database instance, including recreation.
+
+    The database OID changes when a database is dropped and recreated, and the earliest
+    account creation time distinguishes a re-seeded database, so owner secrets registered
+    for a previous instance are not inherited.
+    """
+    info = conn.info
+    try:
+        row = conn.execute(
+            "SELECT d.oid::text, (SELECT min(created_at_us) FROM accounts) FROM pg_database d "
+            "WHERE d.datname = current_database()"
+        ).fetchone()
+        oid, first_acct = (row[0], row[1]) if row else ("?", None)
+    except psycopg.Error:
+        oid, first_acct = "?", None
+    return f"{info.host}:{info.port}/{info.dbname}/{oid}/{first_acct}"
+
+
+def load_kek() -> bytes:
+    """Load the PostgreSQL-path key-encryption key. There is no default key in source.
+
+    Order: $TILBIT_KEK_FILE (raw 32 bytes; missing or wrong length fails closed),
+    otherwise a random key persisted at $TILBIT_KEY_DIR/pg_master.kek (0600),
+    default ~/.tilbit-v9/keys/pg_master.kek, created on first use.
+    """
+    env_file = os.environ.get("TILBIT_KEK_FILE")
+    if env_file:
+        path = Path(env_file).expanduser()
+        if not path.is_file():
+            raise CallerAuthError("KEK_UNAVAILABLE: TILBIT_KEK_FILE does not exist")
+        data = path.read_bytes()
+        if len(data) != 32:
+            raise CallerAuthError("KEK_UNAVAILABLE: TILBIT_KEK_FILE must hold exactly 32 bytes")
+        return data
+    return load_or_create_private_key(default_key_dir() / "pg_master.kek", 32)
 
 
 VIEW_PRESET_LAYERS: dict[str, list[str]] = {
@@ -58,7 +105,8 @@ class TilbitClient:
     ) -> None:
         self.conn = conn
         self.store = LocalWormObjectStore() if store is None else store
-        self.key_broker = KeyBroker(self.store, kek=kek or (b"K" * 32))
+        self.key_broker = KeyBroker(self.store, kek=kek if kek is not None else load_kek())
+        self.auth = PgAuthStore(db_key=_database_instance_key(conn))
         self.public_capture = (
             PublicDataCaptureEngine(self.store) if public_capture is None else public_capture
         )
@@ -199,10 +247,29 @@ class TilbitClient:
         publish_physical_exhaust: bool = True,
         producer_pubkey_id: str = "pk-opaque-sdk",
         target_layer_id: str = "faa_airspace_obstacles",
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
-        """Encrypt proprietary spatial job into vis=enc (TB9S) and optionally emit PII-stripped Class A exhaust."""
+        """Encrypt proprietary spatial job into vis=enc (TB9S) and optionally emit PII-stripped Class A exhaust.
+
+        The first ingest of a dataset returns ``owner_secret`` once. Later ingests into the
+        same dataset must present it.
+        """
         owner_account_id = ensure_free_account_row(self.conn, account_id=owner_account_id)
+        existed = self._dataset_exists(dataset_id)
         self._ensure_granted_dataset(dataset_id=dataset_id, owner_account_id=owner_account_id)
+        issued_owner_secret: str | None = None
+        # A dataset row created outside the SDK (pre-provisioned) has no owner secret yet;
+        # its first SDK ingest claims it and returns the secret once.
+        if self.auth.owner_registered(dataset_id):
+            if not self.auth.verify_owner(dataset_id, owner_secret):
+                raise CallerAuthError(
+                    "OWNER_AUTH_REQUIRED: ingest into an existing dataset requires the owner_secret "
+                    "returned by its first ingest"
+                )
+        else:
+            issued_owner_secret = self.auth.register_owner(dataset_id)
+            if issued_owner_secret is None and not self.auth.verify_owner(dataset_id, owner_secret):
+                raise CallerAuthError("OWNER_AUTH_REQUIRED: dataset owner secret already registered")
         res = self.exhaust.ingest_with_optional_exhaust(
             self.conn,
             dataset_id=dataset_id,
@@ -222,10 +289,13 @@ class TilbitClient:
                     verified_bytes=max(1024, res.encrypted_bytes),
                 )
             )
-        return {
+        out: dict[str, Any] = {
             "ingest": asdict(res),
             "credit_status": credit_status,
         }
+        if issued_owner_secret is not None:
+            out["owner_secret"] = issued_owner_secret
+        return out
 
     def publish_exhaust(
         self,
@@ -235,6 +305,7 @@ class TilbitClient:
         job_payload: dict[str, Any],
         producer_pubkey_id: str = "pk-opaque-sdk",
         target_layer_id: str = "faa_airspace_obstacles",
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
         """Explicit helper for One-Toggle Exhaust publication."""
         return self.ingest_spatial_file(
@@ -244,6 +315,7 @@ class TilbitClient:
             publish_physical_exhaust=True,
             producer_pubkey_id=producer_pubkey_id,
             target_layer_id=target_layer_id,
+            owner_secret=owner_secret,
         )
 
     # ------------------------------------------------------------------
@@ -257,8 +329,14 @@ class TilbitClient:
         bbox: tuple[float, float, float, float] = (-92.85, 42.85, -92.75, 42.95),
         allowed_classes: list[str] | None = None,
         ttl_sec: int = 3600,
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
-        """Issue a time-bounded, spatially-scoped grant backed by DatasetKeyGate + WORM."""
+        """Issue a time-bounded, spatially-scoped grant backed by DatasetKeyGate + WORM.
+
+        Requires the dataset ``owner_secret``. The response carries ``grant_read_secret``
+        once; the grantee must present it to read.
+        """
+        self._require_dataset_owner_secret(dataset_id, owner_secret)
         grantee_account_id = ensure_free_account_row(self.conn, account_id=grantee_account_id)
         grant_id = str(uuid4())
         now_us = int(time.time() * 1_000_000)
@@ -279,7 +357,8 @@ class TilbitClient:
             dataset_id=dataset_id,
             now_us=now_us,
         )
-        return {**grant, **viral}
+        grant_read_secret = self.auth.register_grant(grant_id, dataset_id)
+        return {**grant, **viral, "grant_read_secret": grant_read_secret}
 
     def read_shared_slice(
         self,
@@ -292,17 +371,40 @@ class TilbitClient:
         grant_id: str | None = None,
         slice_uri: str | None = None,
         grantee_account_id: str,
+        grant_read_secret: str | None = None,
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
-        """Validate live grant via DatasetKeyGate, unwrap DEK, and decrypt TB9S vis=enc payload."""
+        """Validate live grant via DatasetKeyGate, unwrap DEK, and decrypt TB9S vis=enc payload.
+
+        A grantee must present ``grant_read_secret`` for the grant. A caller reading as the
+        dataset owner must present the dataset ``owner_secret``. Naming an account id is
+        not proof of identity. Grant class and bbox scope are enforced on the decrypted job.
+        """
         resolved_grant_id = resolve_slice_uri(slice_uri) if slice_uri is not None else grant_id
-        if not resolved_grant_id:
-            raise ValueError("Either grant_id or slice_uri must be provided")
+        try:
+            caller = canonical_account_id(grantee_account_id)
+        except (ValueError, TypeError) as exc:
+            raise CallerAuthError("CALLER_AUTH_REQUIRED: grantee_account_id is required") from exc
+        owner_row = self.conn.execute(
+            "SELECT owner_id::text FROM datasets WHERE dataset_id = %s::uuid", (dataset_id,)
+        ).fetchone()
+        is_owner = owner_row is not None and str(owner_row[0]) == caller
+        if is_owner and resolved_grant_id is None:
+            if not self.auth.verify_owner(dataset_id, owner_secret):
+                raise CallerAuthError("OWNER_AUTH_REQUIRED: owner read requires the dataset owner_secret")
+        else:
+            if not resolved_grant_id:
+                raise ValueError("Either grant_id or slice_uri must be provided")
+            if not self.auth.verify_grant_secret(resolved_grant_id, dataset_id, grant_read_secret):
+                raise CallerAuthError(
+                    "GRANTEE_AUTH_REQUIRED: read requires the grant_read_secret issued with this grant"
+                )
         dek = self.key_broker.unwrap_file_dek(
             self.conn,
             dataset_id=dataset_id,
             file_id=file_id,
             dek_id=dek_id,
-            caller_account_id=grantee_account_id,
+            caller_account_id=caller,
             grant_id=resolved_grant_id,
         )
         framed = self.store.get(f"vis_enc/{dataset_id}/{file_id}.tb9s")
@@ -313,17 +415,70 @@ class TilbitClient:
             upload_id=upload_id,
             staging_attempt_id=attempt_id,
         )
-        return json.loads(plaintext.decode("utf-8"))
+        payload = json.loads(plaintext.decode("utf-8"))
+        if resolved_grant_id is not None:
+            self._enforce_grant_scope(
+                dataset_id=dataset_id, file_id=file_id, grant_id=resolved_grant_id, payload=payload
+            )
+        return payload
 
     # ------------------------------------------------------------------
     # 4. revoke_access (live fail-closed <= 5 s)
     # ------------------------------------------------------------------
-    def revoke_access(self, *, dataset_id: str, grant_id: str) -> dict[str, Any]:
-        """Revoke a grant in WORM + PG17; subsequent reads fail closed immediately."""
+    def revoke_access(self, *, dataset_id: str, grant_id: str, owner_secret: str | None = None) -> dict[str, Any]:
+        """Revoke a grant in WORM + PG17; subsequent reads fail closed immediately.
+
+        Requires the dataset ``owner_secret``.
+        """
+        self._require_dataset_owner_secret(dataset_id, owner_secret)
         return self.key_broker.revoke_grant(
             self.conn,
             dataset_id=dataset_id,
             grant_id=grant_id,
+        )
+
+    def _dataset_exists(self, dataset_id: str) -> bool:
+        try:
+            row = self.conn.execute(
+                "SELECT 1 FROM datasets WHERE dataset_id = %s::uuid", (dataset_id,)
+            ).fetchone()
+        except psycopg.errors.DataError:
+            return False
+        return row is not None
+
+    def _require_dataset_owner_secret(self, dataset_id: str, owner_secret: object) -> None:
+        if not self.auth.verify_owner(dataset_id, owner_secret):
+            raise CallerAuthError(
+                "OWNER_AUTH_REQUIRED: this operation requires the dataset owner_secret "
+                "returned by the dataset's first ingest"
+            )
+
+    def _enforce_grant_scope(
+        self, *, dataset_id: str, file_id: str, grant_id: str, payload: Any
+    ) -> None:
+        row = self.conn.execute(
+            "SELECT data_class FROM parquet_files WHERE file_id = %s::uuid AND dataset_id = %s::uuid",
+            (file_id, dataset_id),
+        ).fetchone()
+        if row is None:
+            row = self.conn.execute(
+                "SELECT data_class FROM datasets WHERE dataset_id = %s::uuid", (dataset_id,)
+            ).fetchone()
+        data_class = str(row[0]).strip() if row is not None else None
+        lon = lat = None
+        if isinstance(payload, dict):
+            try:
+                lon = float(payload.get("lon_deg", payload.get("lon")))
+                lat = float(payload.get("lat_deg", payload.get("lat")))
+            except (TypeError, ValueError):
+                lon = lat = None
+        self.key_broker.enforce_grant_scope(
+            self.conn,
+            dataset_id=dataset_id,
+            grant_id=grant_id,
+            data_class=data_class,
+            lon=lon,
+            lat=lat,
         )
 
     def _ensure_granted_dataset(self, *, dataset_id: str, owner_account_id: str) -> None:

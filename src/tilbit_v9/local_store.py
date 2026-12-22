@@ -55,6 +55,7 @@ from tilbit_v9.tier1.crypto import (
     wrap_dek_local,
 )
 from tilbit_v9.tier1.geodesy import encode_morton_114, encode_point_wkb, geodetic_to_ecef
+from tilbit_v9.caller_auth import hash_secret, new_secret, secret_matches
 from tilbit_v9.tier2.contribution_protocol import canonical_account_id
 
 STORE_FORMAT = "tilbit-v9-local-file-store-v1"
@@ -186,8 +187,13 @@ class LocalFileStore:
         h_m: float | None = None,
         properties: dict[str, Any] | None = None,
         data_class: str = "A",
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
-        """Encrypt one spatial point record into the local file store (vis=enc)."""
+        """Encrypt one spatial point record into the local file store (vis=enc).
+
+        The first write of a dataset returns ``owner_secret`` once. Later writes to the
+        same dataset, and every share or revoke, must present it.
+        """
         if data_class not in ("A", "B"):
             raise LocalStoreError(
                 f"CLASS_C_OVERLAY_ONLY: data_class must be 'A' or 'B' for the Tier 1 row "
@@ -201,6 +207,14 @@ class LocalFileStore:
         existing = self._dataset_records(ds)
         if existing and existing[0]["owner_id"] != owner:
             raise LocalStoreError(f"DATASET_OWNER_MISMATCH: dataset {dataset_id} is owned by another account")
+        issued_owner_secret: str | None = None
+        if existing or self._owner_auth_path(ds).exists():
+            # Appending to an existing dataset requires proof of ownership.
+            if not self._owner_secret_ok(ds, owner_secret):
+                raise LocalStoreError(
+                    "OWNER_AUTH_REQUIRED: writing to an existing dataset requires the owner_secret "
+                    "returned by its first write"
+                )
 
         record_id = str(uuid4())
         file_id = str(uuid4())
@@ -277,7 +291,14 @@ class LocalFileStore:
             "cipher": "AES-256-GCM Tier 1 row envelope (encrypt_row_envelope)",
         }
         _write_private(self._record_path(record_id), json.dumps(stored, indent=2, sort_keys=True).encode())
-        return {
+        if not existing and not self._owner_auth_path(ds).exists():
+            issued_owner_secret = new_secret()
+            self._ensure_auth_dir()
+            _write_private(
+                self._owner_auth_path(ds),
+                json.dumps({"dataset_id": ds, "owner_secret_sha256": hash_secret(issued_owner_secret)}).encode(),
+            )
+        out = {
             "record_id": record_id,
             "dataset_id": ds,
             "dataset_label": dataset_id,
@@ -291,6 +312,35 @@ class LocalFileStore:
             "path": str(self._record_path(record_id)),
             "backend": BACKEND,
         }
+        if issued_owner_secret is not None:
+            out["owner_secret"] = issued_owner_secret
+        return out
+
+    # ------------------------------------------------------------------ auth helpers
+    def _ensure_auth_dir(self) -> None:
+        d = self.root / "owners"
+        d.mkdir(parents=True, exist_ok=True)
+        os.chmod(d, 0o700)
+
+    def _owner_auth_path(self, dataset_uuid: str) -> Path:
+        return self.root / "owners" / f"{dataset_uuid}.json"
+
+    def _owner_secret_ok(self, dataset_uuid: str, presented: object) -> bool:
+        path = self._owner_auth_path(dataset_uuid)
+        if not path.exists():
+            return False
+        try:
+            stored = _read_json(path).get("owner_secret_sha256")
+        except (OSError, ValueError):
+            return False
+        return secret_matches(presented, stored)
+
+    def _require_owner_secret(self, dataset_uuid: str, presented: object) -> None:
+        if not self._owner_secret_ok(dataset_uuid, presented):
+            raise LocalStoreError(
+                "OWNER_AUTH_REQUIRED: this operation requires the dataset owner_secret "
+                "returned by the dataset's first write"
+            )
 
     # ------------------------------------------------------------------ decrypt helpers
     def _decrypt_record(self, rec: dict[str, Any], dek: bytes) -> dict[str, Any]:
@@ -344,10 +394,13 @@ class LocalFileStore:
             expected_file_id=rec["file_id"],
         )
 
-    def read_own_record(self, *, record_id: str, owner_account_id: str, view: str | None = None) -> dict[str, Any]:
+    def read_own_record(
+        self, *, record_id: str, owner_account_id: str, view: str | None = None, owner_secret: str | None = None
+    ) -> dict[str, Any]:
         rec = self._load_record(record_id)
         if rec["owner_id"] != canonical_account_id(owner_account_id):
             raise LocalStoreError("OWNER_MISMATCH: record is owned by another account")
+        self._require_owner_secret(rec["dataset_id"], owner_secret)
         plain = {**self._decrypt_record(rec, self._owner_dek(rec)), "backend": BACKEND}
         if view is None:
             return plain
@@ -365,8 +418,13 @@ class LocalFileStore:
         record_id: str | None = None,
         owner_account_id: str | None = None,
         ttl_sec: int = 3600,
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
-        """Issue a grant over one record or every record in a dataset."""
+        """Issue a grant over one record or every record in a dataset.
+
+        Requires the dataset ``owner_secret``. Returns ``grant_read_secret`` once; a reader
+        must present it together with the grant id.
+        """
         if record_id is not None:
             recs = [self._load_record(record_id)]
             ds = recs[0]["dataset_id"]
@@ -380,12 +438,14 @@ class LocalFileStore:
         if not recs:
             raise LocalStoreError(f"DATASET_NOT_FOUND: no local records for dataset {dataset_id!r}")
         owner = recs[0]["owner_id"]
+        self._require_owner_secret(ds, owner_secret)
         if owner_account_id is not None and canonical_account_id(owner_account_id) != owner:
             raise LocalStoreError("OWNER_MISMATCH: dataset is owned by another account")
         grantee = canonical_account_id(grantee_account_id)
 
         grant_id = str(uuid4())
         grant_kek = os.urandom(32)
+        grant_read_secret = new_secret()
         now_us = int(time.time() * 1_000_000)
         expires_at_us = now_us + int(ttl_sec) * 1_000_000 if int(ttl_sec) > 0 else None
         wrapped = {}
@@ -410,6 +470,7 @@ class LocalFileStore:
             "expires_at_us": expires_at_us,
             "revoked_at_us": None,
             "grant_dek_envelopes": wrapped,
+            "grant_read_secret_sha256": hash_secret(grant_read_secret),
         }
         _write_private(gdir / "grant.json", json.dumps(grant_doc, indent=2, sort_keys=True).encode())
         return {
@@ -418,7 +479,8 @@ class LocalFileStore:
             "grantee_account_id": grantee,
             "record_ids": grant_doc["record_ids"],
             "expires_at_us": expires_at_us,
-            "grant_capability": {"grant_id": grant_id},
+            "grant_capability": {"grant_id": grant_id, "grant_read_secret": grant_read_secret},
+            "grant_read_secret": grant_read_secret,
             "backend": BACKEND,
         }
 
@@ -430,11 +492,13 @@ class LocalFileStore:
         grant_kek_b64: str | None = None,
         grantee_account_id: str | None = None,
         view: str | None = None,
+        grant_read_secret: str | None = None,
     ) -> dict[str, Any]:
         """Decrypt the granted records. Fails closed if revoked, expired, or wrong key.
 
-        The per-grant KEK stays in this store. ``grant_kek_b64`` is optional; if given it
-        must match the stored grant KEK.
+        Requires ``grant_read_secret`` issued with the grant: the grant id alone is not a
+        capability. The per-grant KEK stays in this store. ``grant_kek_b64`` is optional;
+        if given it must match the stored grant KEK.
         """
         try:
             gdir = self._grant_dir(grant_id)
@@ -448,6 +512,10 @@ class LocalFileStore:
             raise LocalStoreError(f"GRANT_REVOKED: grant {grant_id} was revoked")
         if grant.get("expires_at_us") is not None and int(time.time() * 1_000_000) > grant["expires_at_us"]:
             raise LocalStoreError(f"GRANT_EXPIRED: grant {grant_id} expired")
+        if not secret_matches(grant_read_secret, grant.get("grant_read_secret_sha256")):
+            raise LocalStoreError(
+                "GRANTEE_AUTH_REQUIRED: read requires the grant_read_secret issued with this grant"
+            )
         if grantee_account_id is not None and canonical_account_id(grantee_account_id) != grant["grantee_account_id"]:
             raise LocalStoreError("GRANTEE_MISMATCH: grant was issued to another account")
         stored_kek = (gdir / "grant.kek").read_bytes()
@@ -488,7 +556,12 @@ class LocalFileStore:
 
     # ------------------------------------------------------------------ revoke
     def revoke_grant(
-        self, *, grant_id: str, dataset_id: str | None = None, owner_account_id: str | None = None
+        self,
+        *,
+        grant_id: str,
+        dataset_id: str | None = None,
+        owner_account_id: str | None = None,
+        owner_secret: str | None = None,
     ) -> dict[str, Any]:
         try:
             gdir = self._grant_dir(grant_id)
@@ -500,6 +573,7 @@ class LocalFileStore:
         grant = _read_json(gpath)
         if dataset_id is not None and _dataset_uuid(dataset_id) != grant["dataset_id"]:
             raise LocalStoreError("DATASET_MISMATCH: grant belongs to another dataset")
+        self._require_owner_secret(grant["dataset_id"], owner_secret)
         if owner_account_id is not None and canonical_account_id(owner_account_id) != grant["owner_id"]:
             raise LocalStoreError("OWNER_MISMATCH: grant belongs to another owner")
         kek_path = gdir / "grant.kek"
@@ -509,14 +583,43 @@ class LocalFileStore:
         if grant.get("revoked_at_us") is None:
             grant["revoked_at_us"] = int(time.time() * 1_000_000)
         _write_private(gpath, json.dumps(grant, indent=2, sort_keys=True).encode())
+        from tilbit_v9 import portable_share
+
+        portable_share._anchor_owner_revocation(self, grant["grant_id"])
+        portable_share._revoke_published_revocations(self, grant["grant_id"])
+        from tilbit_v9 import revocation_service as _rs
+
+        _rs.revoke_channels(self, grant["grant_id"])
+        statuses_updated = self._revoke_linked_portable_statuses(gdir, grant["revoked_at_us"])
         return {
             "grant_id": grant["grant_id"],
             "dataset_id": grant["dataset_id"],
             "revoked": True,
+            "portable_statuses_updated": statuses_updated,
             "revoked_at_us": grant["revoked_at_us"],
             "grant_key_deleted": not kek_path.exists(),
             "backend": BACKEND,
         }
+
+    def _revoke_linked_portable_statuses(self, gdir: Path, revoked_at_us: int) -> int:
+        """Mark every local portable-share status file exported for this grant as revoked (signed)."""
+        link = gdir / "portable_status_paths.json"
+        if not link.exists():
+            return 0
+        try:
+            paths = json.loads(link.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        from tilbit_v9 import portable_share
+
+        updated = 0
+        for item in paths if isinstance(paths, list) else []:
+            try:
+                portable_share.revoke_status_file(self, Path(item))
+                updated += 1
+            except Exception:  # noqa: BLE001  (missing/moved status file: nothing to update)
+                continue
+        return updated
 
     def list_records(self, *, dataset_id: str | None = None) -> list[dict[str, Any]]:
         """List stored ciphertext metadata only (never plaintext coordinates)."""
@@ -558,6 +661,7 @@ class LocalFileStoreMCPAdapter:
         dataset_id: str,
         owner_account_id: str,
         job_payload: dict[str, Any],
+        owner_secret: str | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         jp = dict(job_payload or {})
@@ -583,8 +687,12 @@ class LocalFileStoreMCPAdapter:
             h_m=jp.get("h_m"),
             properties=props,
             data_class=str(jp.get("data_class", "A")),
+            owner_secret=owner_secret,
         )
-        return {"ingest": res, "credit_status": None, "backend": BACKEND}
+        out = {"ingest": res, "credit_status": None, "backend": BACKEND}
+        if "owner_secret" in res:
+            out["owner_secret"] = res["owner_secret"]
+        return out
 
     def share_3d_slice(
         self,
@@ -592,10 +700,12 @@ class LocalFileStoreMCPAdapter:
         dataset_id: str,
         grantee_account_id: str,
         ttl_sec: int = 3600,
+        owner_secret: str | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         return self.store.share_records(
-            dataset_id=dataset_id, grantee_account_id=grantee_account_id, ttl_sec=ttl_sec
+            dataset_id=dataset_id, grantee_account_id=grantee_account_id, ttl_sec=ttl_sec,
+            owner_secret=owner_secret,
         )
 
     def read_shared_slice(
@@ -605,6 +715,7 @@ class LocalFileStoreMCPAdapter:
         grant_kek_b64: str | None = None,
         grantee_account_id: str | None = None,
         view: str | None = None,
+        grant_read_secret: str | None = None,
         **_: Any,
     ) -> dict[str, Any]:
         if not grant_id:
@@ -617,10 +728,13 @@ class LocalFileStoreMCPAdapter:
             grant_kek_b64=grant_kek_b64,
             grantee_account_id=grantee_account_id,
             view=view,
+            grant_read_secret=grant_read_secret,
         )
 
-    def revoke_access(self, *, dataset_id: str, grant_id: str) -> dict[str, Any]:
-        return self.store.revoke_grant(grant_id=grant_id, dataset_id=dataset_id)
+    def revoke_access(
+        self, *, dataset_id: str, grant_id: str, owner_secret: str | None = None
+    ) -> dict[str, Any]:
+        return self.store.revoke_grant(grant_id=grant_id, dataset_id=dataset_id, owner_secret=owner_secret)
 
     def publish_exhaust(self, **kwargs: Any) -> dict[str, Any]:
         return self._public.publish_exhaust(**kwargs)
@@ -654,21 +768,26 @@ def _parser() -> argparse.ArgumentParser:
     w.add_argument("--h", type=float, default=None)
     w.add_argument("--props", default="{}", help="JSON object of properties")
     w.add_argument("--data-class", default="A")
+    w.add_argument("--owner-secret", default=None, help="Required when the dataset already exists")
     o = sub.add_parser("read-own", help="Owner decrypt of one record")
     o.add_argument("--record", required=True)
     o.add_argument("--owner", required=True)
+    o.add_argument("--owner-secret", default=None, help="Dataset owner secret from the first write")
     s = sub.add_parser("share", help="Issue a grant for a dataset or one record")
     s.add_argument("--dataset", default=None)
     s.add_argument("--record", default=None)
     s.add_argument("--grantee", required=True)
     s.add_argument("--ttl", type=int, default=3600)
+    s.add_argument("--owner-secret", default=None, help="Dataset owner secret from the first write")
     d = sub.add_parser("decrypt", help="Decrypt with a grant capability")
     d.add_argument("--grant", required=True)
     d.add_argument("--grant-kek", default=None, help="Optional; must match the stored grant key if given")
     d.add_argument("--grantee", default=None)
+    d.add_argument("--grant-read-secret", default=None, help="grant_read_secret from the share response")
     r = sub.add_parser("revoke", help="Revoke a grant (deletes the grant key)")
     r.add_argument("--grant", required=True)
     r.add_argument("--dataset", default=None)
+    r.add_argument("--owner-secret", default=None, help="Dataset owner secret from the first write")
     ls = sub.add_parser("list", help="List ciphertext metadata")
     ls.add_argument("--dataset", default=None)
     sub.add_parser("roundtrip", help="Run write, encrypt, share, decrypt, revoke, confirm revoked fails")
@@ -695,31 +814,48 @@ def run_roundtrip(root: Path) -> dict[str, Any]:
     steps.append({"step": "write_encrypt", "ok": plaintext_absent, "record_id": w["record_id"],
                   "encrypted_bytes": w["encrypted_bytes"], "plaintext_absent_on_disk": plaintext_absent,
                   "cipher": "AES-256-GCM Tier 1 row envelope"})
-    g = st.share_records(dataset_id="roundtrip-dataset", grantee_account_id="roundtrip-grantee", ttl_sec=600)
+    owner_secret = w.get("owner_secret")
+    g = st.share_records(dataset_id="roundtrip-dataset", grantee_account_id="roundtrip-grantee", ttl_sec=600,
+                         owner_secret=owner_secret)
     cap = g["grant_capability"]
     steps.append({"step": "share", "ok": True, "grant_id": g["grant_id"]})
-    d = st.read_with_grant(grant_id=cap["grant_id"], grantee_account_id="roundtrip-grantee")
+    d = st.read_with_grant(grant_id=cap["grant_id"], grantee_account_id="roundtrip-grantee",
+                           grant_read_secret=cap.get("grant_read_secret"))
     rec = d["records"][0]
     match = rec["properties"].get("secret_value") == 42 and abs(rec["lon_deg"] + 87.6298) < 1e-12
     steps.append({"step": "decrypt_with_grant", "ok": match, "lon_deg": rec["lon_deg"],
                   "lat_deg": rec["lat_deg"], "ecef_m": [rec["x_ecef_m"], rec["y_ecef_m"], rec["z_ecef_m"]],
                   "properties": rec["properties"]})
-    rv = st.revoke_grant(grant_id=g["grant_id"], dataset_id="roundtrip-dataset")
+    rv = st.revoke_grant(grant_id=g["grant_id"], dataset_id="roundtrip-dataset", owner_secret=owner_secret)
     steps.append({"step": "revoke", "ok": rv["revoked"] and rv["grant_key_deleted"], **rv})
     try:
         LocalFileStore(root).read_with_grant(grant_id=cap["grant_id"],
-                                             grantee_account_id="roundtrip-grantee")
+                                             grantee_account_id="roundtrip-grantee",
+                                             grant_read_secret=cap.get("grant_read_secret"))
         steps.append({"step": "decrypt_after_revoke", "ok": False, "error": None})
     except LocalStoreError as exc:
         steps.append({"step": "decrypt_after_revoke", "ok": str(exc).startswith("GRANT_REVOKED"), "error": str(exc)})
-    own = LocalFileStore(root).read_own_record(record_id=w["record_id"], owner_account_id="roundtrip-owner")
+    own = LocalFileStore(root).read_own_record(record_id=w["record_id"], owner_account_id="roundtrip-owner",
+                                               owner_secret=owner_secret)
     steps.append({"step": "owner_read_after_revoke", "ok": own["properties"].get("secret_value") == 42})
     return {"roundtrip_pass": all(s["ok"] for s in steps), "store": str(root), "steps": steps,
             "postgresql_used": False}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    # A generated secret can begin with "-"; argparse would read it as an option.
+    # Join "--owner-secret VALUE" / "--grant-read-secret VALUE" into "--opt=VALUE".
+    fixed: list[str] = []
+    i = 0
+    while i < len(raw):
+        if raw[i] in ("--owner-secret", "--grant-read-secret") and i + 1 < len(raw):
+            fixed.append(raw[i] + "=" + raw[i + 1])
+            i += 2
+            continue
+        fixed.append(raw[i])
+        i += 1
+    args = _parser().parse_args(fixed)
     root = Path(args.store).expanduser() if args.store else default_store_root()
     try:
         if args.cmd == "read-public":
@@ -741,17 +877,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 out = st.write_spatial_record(
                     dataset_id=args.dataset, owner_account_id=args.owner, lon=args.lon, lat=args.lat,
                     h_m=args.h, properties=json.loads(args.props), data_class=args.data_class,
+                    owner_secret=args.owner_secret,
                 )
             elif args.cmd == "read-own":
-                out = st.read_own_record(record_id=args.record, owner_account_id=args.owner)
+                out = st.read_own_record(record_id=args.record, owner_account_id=args.owner,
+                                         owner_secret=args.owner_secret)
             elif args.cmd == "share":
                 out = st.share_records(dataset_id=args.dataset, record_id=args.record,
-                                       grantee_account_id=args.grantee, ttl_sec=args.ttl)
+                                       grantee_account_id=args.grantee, ttl_sec=args.ttl,
+                                       owner_secret=args.owner_secret)
             elif args.cmd == "decrypt":
                 out = st.read_with_grant(grant_id=args.grant, grant_kek_b64=args.grant_kek,
-                                         grantee_account_id=args.grantee)
+                                         grantee_account_id=args.grantee,
+                                         grant_read_secret=args.grant_read_secret)
             elif args.cmd == "revoke":
-                out = st.revoke_grant(grant_id=args.grant, dataset_id=args.dataset)
+                out = st.revoke_grant(grant_id=args.grant, dataset_id=args.dataset,
+                                      owner_secret=args.owner_secret)
             elif args.cmd == "list":
                 out = st.list_records(dataset_id=args.dataset)
             else:  # pragma: no cover
