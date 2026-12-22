@@ -16,6 +16,8 @@ import {
   handleGetFrames, handlePostFrames, handleGetAxes, handlePostAxes,
   handleResolve, handleProject, handleAliases,
 } from "./frames.js";
+import { handleGetLinks, handlePostLinks } from "./links.js";
+import { handleGetBranches, handlePostBranches } from "./branches.js";
 
 async function dispatch(request, env) {
   if (request.method === "OPTIONS") {
@@ -43,6 +45,12 @@ async function dispatch(request, env) {
   }
   if (request.method === "POST" && url.pathname === "/axes") {
     return handlePostAxes(request, json, errJson);
+  }
+  if (request.method === "POST" && url.pathname === "/links") {
+    return handlePostLinks(request, env, json, errJson);
+  }
+  if (request.method === "POST" && url.pathname === "/branches") {
+    return handlePostBranches(request, env, json, errJson);
   }
   if (request.method === "POST" && url.pathname === "/convert") {
     return handleConvert(request, { json, errJson, fetchJsonRetry, version: VERSION });
@@ -140,7 +148,7 @@ async function dispatch(request, env) {
         "remote_mcp_http", "well_known_discovery", "compact_handoff",
         "autonomy_contract", "delegation_hook", "dynamic_filtering",
         "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness",
-        "edge_rate_limiting", "zero_pii_telemetry", "upstream_circuit_breaker", "tilbit_addr_v2", "axis_registry_v1", "frame_registry_v1", "deterministic_down_projection", "gers_aliases",
+        "edge_rate_limiting", "zero_pii_telemetry", "upstream_circuit_breaker", "tilbit_addr_v2", "axis_registry_v1", "frame_registry_v1", "deterministic_down_projection", "gers_aliases", "cross_frame_link_graph_v1", "scenario_branches_v1",
       ],
       valid_layers: ALL_LAYERS,
       valid_profiles: Object.keys(USER_PROFILES),
@@ -153,6 +161,8 @@ async function dispatch(request, env) {
   if (url.pathname === "/resolve") return handleResolve(url, json, errJson);
   if (url.pathname === "/project") return handleProject(url, json, errJson);
   if (url.pathname === "/aliases") return handleAliases(url, json, errJson);
+  if (url.pathname === "/links") return handleGetLinks(url, env, json, errJson);
+  if (url.pathname === "/branches") return handleGetBranches(url, env, json, errJson);
 
   const p = url.searchParams;
 

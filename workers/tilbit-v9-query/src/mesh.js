@@ -65,6 +65,8 @@ export function wellKnownTilbit(origin, version, validLayers, validProfiles) {
       resolve: origin + "/resolve",
       project: origin + "/project",
       aliases: origin + "/aliases",
+      links: origin + "/links",
+      branches: origin + "/branches",
       revocation_status: origin + "/v1/revocation",
       revocation_witness: origin + "/v1/witness/{key,register,revoke}",
     },

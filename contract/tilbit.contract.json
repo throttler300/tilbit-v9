@@ -48,7 +48,11 @@
     "POST /axes",
     "GET /resolve",
     "GET /project",
-    "GET /aliases"
+    "GET /aliases",
+    "GET /links",
+    "POST /links",
+    "GET /branches",
+    "POST /branches"
   ],
   "valid_layers": [
     "elevation",

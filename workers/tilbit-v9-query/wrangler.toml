@@ -21,3 +21,8 @@ class_name = "RevocationWitness"
 [[migrations]]
 tag = "v1-revocation-witness"
 new_sqlite_classes = ["RevocationWitness"]
+
+# Free-tier Cloudflare KV for durable zero-PII telemetry, Cross-Frame Link Graph, and Scenario Branches
+[[kv_namespaces]]
+binding = "TILBIT_KV"
+id = "f2152d2178454b9daee8d1fb362e7f82"
