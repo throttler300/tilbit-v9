@@ -1,13 +1,14 @@
 import { RevocationWitness, isWitnessPath, forwardToWitness } from "./revocation_witness.js";
+import { handleConvert, handleEnrich } from "./envelope.js";
 // Tilbit v9 Gateway Worker (v0.2.0): Universal /point & /area spatial query + dynamic edge filtering
 // + GeoJSON (RFC 7946) + OpenAPI 3.1 / llms.txt discovery + off-host SQLite DO RevocationWitness.
 // Zero install, zero SDK lock-in, CORS-enabled for everyday users, GIS tools, web apps, and AI agents.
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const A = 6378137.0;
 const F = 1 / 298.257222101;
 const E2 = 2 * F - F * F;
-const UA = { "User-Agent": "tilbit-v9-gateway/0.2.0 (+https://github.com/throttler300/tilbit-v9)" };
+const UA = { "User-Agent": "tilbit-v9-gateway/0.3.0 (+https://github.com/throttler300/tilbit-v9)" };
 
 const ALL_LAYERS = [
   "elevation",
@@ -719,6 +720,18 @@ function openApiDoc(origin) {
           responses: { "200": { description: "Filtered spatial response (JSON or application/geo+json)" }, "400": { description: "Validation error" } },
         },
       },
+      "/convert": {
+        post: {
+          summary: "Stateless bidirectional 2D <-> 3D <-> N-D deterministic conversion (tilbit.envelope/v1)",
+          responses: { "200": { description: "Converted spatial envelopes/GeoJSON/ECEF with explicit provenance" }, "400": { description: "Validation error" }, "413": { description: "Payload exceeds 256 KB" } },
+        },
+      },
+      "/enrich": {
+        post: {
+          summary: "Stateless batch 2D/3D/N-D enrichment with 3DEP elevation, FEMA flood, USDA soil, and open layers",
+          responses: { "200": { description: "Enriched tilbit.envelope/v1 or GeoJSON FeatureCollection" }, "400": { description: "Validation error or feature cap exceeded" }, "413": { description: "Payload exceeds 256 KB" } },
+        },
+      },
       "/v1/revocation": { get: { summary: "Off-host signed revocation status check (no-store)", responses: { "200": { description: "Signed revocation witness response" } } } },
       "/v1/witness/key": { post: { summary: "Deposit immutable owner Ed25519 key", responses: { "200": { description: "Key deposited" } } } },
       "/v1/witness/register": { post: { summary: "Register portable share channel (Ed25519 signed)", responses: { "200": { description: "Channel registered" } } } },
@@ -738,6 +751,10 @@ function llmsTxt(origin) {
   GET ${origin}/area?bbox=-122.40,47.50,-122.30,47.58&format=geojson
 - Fast static-layer filtered query (skips upstream calls, <100ms):
   GET ${origin}/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&max_records=5
+- Bidirectional 2D <-> 3D <-> N-D conversion (lossless ECEF, synthesized 3DEP, lossy 2D disclosure):
+  POST ${origin}/convert  {"target_format":"tilbit_envelope","z_policy":"synthesize_3dep","input":{"lat":47.54,"lon":-122.34}}
+- Stateless batch 3D + federal context enrichment (up to 15 live / 50 static features):
+  POST ${origin}/enrich   {"layers":["elevation","flood","soil"],"input":[{"lat":47.54,"lon":-122.34}]}
 - Named profile filter:
   GET ${origin}/area?west=-122.40&south=47.50&east=-122.30&north=47.58&user_id=us-west-aviation
 
@@ -758,6 +775,8 @@ const USAGE = {
   endpoints: {
     point: "GET /point?lat=<deg>&lon=<deg>&radius_m=<50..10000>",
     area: "GET /area?bbox=<w,s,e,n>  OR  GET /area?west=&south=&east=&north=",
+    convert: "POST /convert (2D <-> 3D <-> N-D deterministic conversion)",
+    enrich: "POST /enrich (batch 3D + federal context enrichment)",
     health: "GET /health",
     openapi: "GET /openapi.json",
     llms: "GET /llms.txt",
@@ -783,8 +802,14 @@ export default {
       headers.set("Cache-Control", "no-store");
       return new Response(resp.body, { status: resp.status, headers });
     }
+    if (request.method === "POST" && url.pathname === "/convert") {
+      return handleConvert(request, { json, errJson, fetchJsonRetry, version: VERSION });
+    }
+    if (request.method === "POST" && url.pathname === "/enrich") {
+      return handleEnrich(request, env, { json, errJson, fetchJsonRetry, pointToBbox, openLayers, version: VERSION });
+    }
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return errJson("METHOD_NOT_ALLOWED", "Only GET, HEAD, and OPTIONS are supported on public read endpoints", 405);
+      return errJson("METHOD_NOT_ALLOWED", "Only GET, HEAD, POST (/convert, /enrich, /v1/witness/*), and OPTIONS are supported", 405);
     }
 
     if (url.pathname === "/health") {
@@ -794,7 +819,7 @@ export default {
         version: VERSION,
         crs: "ITRF2020",
         revocation_witness_bound: Boolean(env && env.REVOCATION_WITNESS),
-        capabilities: ["point", "area", "dynamic_filtering", "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness"],
+        capabilities: ["point", "area", "convert", "enrich", "universal_envelope_v1", "dynamic_filtering", "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness"],
         valid_layers: ALL_LAYERS,
         valid_profiles: Object.keys(USER_PROFILES),
       }, 200, { "Cache-Control": "no-store" });

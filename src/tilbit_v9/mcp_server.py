@@ -254,6 +254,35 @@ FALLBACK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "convert_spatial_envelope",
+        "description": "Deterministic bidirectional 2D <-> 3D <-> N-D spatial conversion (tilbit.envelope/v1, GeoJSON, ITRF2020 ECEF) with explicit lossless/synthesized/lossy provenance.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["input"],
+            "properties": {
+                "input": {"description": "GeoJSON Feature/FeatureCollection, ECEF object/array, pin, or tilbit.envelope/v1"},
+                "target_format": {"type": "string", "enum": ["tilbit_envelope", "2d_geojson", "3d_geojson", "ecef_itrf2020"]},
+                "z_policy": {"type": "string", "enum": ["preserve", "synthesize_3dep", "caller_default", "drop_to_2d"]},
+                "default_h_m": {"type": "number"},
+                "preserve_dimensions": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "enrich_spatial_features",
+        "description": "Stateless batch enrichment of 2D/3D/N-D spatial inputs into tilbit.envelope/v1 or GeoJSON with elevation and explicit provenance.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["input"],
+            "properties": {
+                "input": {"description": "GeoJSON Feature/FeatureCollection, pin array, or tilbit.envelope/v1"},
+                "layers": {"type": "array", "items": {"type": "string"}},
+                "radius_m": {"type": "number"},
+                "output_format": {"type": "string", "enum": ["tilbit_envelope", "geojson"]},
+            },
+        },
+    },
 ]
 
 
@@ -279,7 +308,7 @@ class TilbitMCPServer:
                     "id": req_id,
                     "result": {
                         "protocolVersion": MCP_PROTOCOL_VERSION,
-                        "serverInfo": {"name": "tilbit-v9-mcp", "version": "0.1.0-phase1"},
+                        "serverInfo": {"name": "tilbit-v9-mcp", "version": "0.3.0"},
                         "capabilities": {"tools": {}},
                     },
                 }
@@ -446,6 +475,25 @@ class TilbitMCPServer:
             return self.client.delete_user_filter(
                 user_id=args["user_id"],
                 filter_config=args.get("filter_config"),
+            )
+        if tool_name == "convert_spatial_envelope":
+            from tilbit_v9.envelope import convert_spatial_envelope
+
+            return convert_spatial_envelope(
+                input=args["input"],
+                target_format=str(args.get("target_format", "tilbit_envelope")),
+                z_policy=str(args.get("z_policy", "preserve")),
+                default_h_m=args.get("default_h_m"),
+                preserve_dimensions=bool(args.get("preserve_dimensions", True)),
+            )
+        if tool_name == "enrich_spatial_features":
+            from tilbit_v9.envelope import enrich_spatial_features
+
+            return enrich_spatial_features(
+                input=args["input"],
+                layers=args.get("layers"),
+                radius_m=float(args.get("radius_m", 1000.0)),
+                output_format=str(args.get("output_format", "tilbit_envelope")),
             )
         if tool_name == "list_user_filters":
             profiles = self.client.list_user_filters(filter_config=args.get("filter_config"))

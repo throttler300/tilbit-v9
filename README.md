@@ -1,4 +1,4 @@
-## Start here: get a public result now (v0.2.0)
+## Start here: get a public result now (v0.3.0)
 
 No install, no auth, plain HTTP GET (CORS `*`, `application/geo+json`, OpenAPI 3.1, `/llms.txt`). Core contract: [`CORE_CONTRACT.md`](CORE_CONTRACT.md).
 
@@ -8,6 +8,16 @@ curl "https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&lon=-122.34&
 
 # Drop-in RFC 7946 GeoJSON for Mapbox, Leaflet, QGIS, and AI agents
 curl "https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&format=geojson"
+
+# Bidirectional 2D <-> 3D <-> N-D deterministic conversion (tilbit.envelope/v1)
+curl -X POST "https://tilbit-v9-query.bfurrow26.workers.dev/convert" \
+  -H "Content-Type: application/json" \
+  -d '{"target_format":"tilbit_envelope","z_policy":"synthesize_3dep","input":{"lat":47.54,"lon":-122.34}}'
+
+# Stateless batch enrichment (2D GeoJSON/pins -> 3D + FEMA flood + USDA soil + open layers)
+curl -X POST "https://tilbit-v9-query.bfurrow26.workers.dev/enrich" \
+  -H "Content-Type: application/json" \
+  -d '{"layers":["elevation","flood","soil"],"input":[{"lat":47.54,"lon":-122.34}]}'
 
 # Self-discovery for AI agents & tools
 curl "https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json"
