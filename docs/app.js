@@ -2102,3 +2102,31 @@ boot();
     }
   });
 })();
+
+// --- Stage 1L: Free public launch landing card (hero = Step Into Your Photo) ---
+(function initLaunchLanding() {
+  const card = document.getElementById("launch-landing");
+  if (!card) return;
+  const hide = () => card.classList.add("hidden");
+  if (window.location.hash && window.location.hash.length > 1) hide(); // shared views open straight to the map
+  const closeBtn = document.getElementById("btn-launch-close");
+  const explore = document.getElementById("btn-launch-explore");
+  const sample = document.getElementById("btn-launch-sample");
+  const pick = document.getElementById("btn-launch-pick");
+  if (closeBtn) closeBtn.addEventListener("click", hide);
+  if (explore) explore.addEventListener("click", hide);
+  if (sample) sample.addEventListener("click", () => {
+    hide();
+    const panel = document.getElementById("photo-pose-panel");
+    if (panel) panel.classList.remove("hidden");
+    const b = document.getElementById("btn-photo-sample");
+    if (b) b.click();
+  });
+  if (pick) pick.addEventListener("click", () => {
+    hide();
+    const panel = document.getElementById("photo-pose-panel");
+    if (panel) panel.classList.remove("hidden");
+    const f = document.getElementById("photo-file-input");
+    if (f) f.click();
+  });
+})();

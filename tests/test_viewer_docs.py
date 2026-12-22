@@ -168,3 +168,28 @@ console.log(JSON.stringify({ ok: true, tests: 8 }));
     assert res.returncode == 0, f"Node viewer tests failed: {res.stderr}\n{res.stdout}"
     data = json.loads(res.stdout.strip())
     assert data["ok"] is True
+
+
+def test_stage1l_landing_hero_and_discovery_current() -> None:
+    html = (DOCS / "index.html").read_text(encoding="utf-8")
+    app_js = (DOCS / "app.js").read_text(encoding="utf-8")
+    assert 'id="launch-landing"' in html
+    assert "Tilbit gives spatial understanding to everyone" in html
+    assert 'id="btn-launch-sample"' in html and "Step Into Your Photo" in html
+    assert "initLaunchLanding" in app_js
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    assert "https://throttler300.github.io/tilbit-v9/" in readme
+    assert "Step Into Your Photo" in readme
+    llms = (DOCS / "llms.txt").read_text(encoding="utf-8")
+    for needle in ("/frames", "/axes", "/resolve?uri=", "/project?uri=", "/aliases?gers=", "Step Into Your Photo"):
+        assert needle in llms, f"docs/llms.txt missing {needle}"
+    openapi = json.loads((DOCS / "openapi.json").read_text(encoding="utf-8"))
+    for p in ("/frames", "/axes", "/resolve", "/project", "/aliases"):
+        assert p in openapi["paths"], f"docs/openapi.json missing {p}"
+
+
+def test_stage1l_usage_sensor_is_isolate_aware() -> None:
+    src = (REPO / "scripts" / "usage_sensor.py").read_text(encoding="utf-8")
+    assert "per-isolate" in src
+    res = subprocess.run(["python3", "-m", "py_compile", str(REPO / "scripts" / "usage_sensor.py")], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr

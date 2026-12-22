@@ -1,3 +1,21 @@
+# Tilbit — spatial understanding for everyone, people and machines
+
+**Tilbit gives spatial understanding to everyone:** every photo, file, sensor or record gets a permanent address on a living 3D Earth, so people and machines can see what is there, above it, below it, and how it changed. Free to use.
+
+## Try it in 30 seconds: Step Into Your Photo
+1. Open the live viewer: **https://throttler300.github.io/tilbit-v9/**
+2. Click **"Step Into Your Photo — try a sample"** (or **"Step Into Photo"** in the top bar, then **"Pick Geotagged JPEG…"** to use your own photo).
+3. You land at the spot where the photo was taken, inside an honest ±5–10 m GPS uncertainty ring. Drag the Bearing, Pitch and Pose-Snap sliders to line up with the terrain and buildings, then click **"Copy API / MCP Call"**.
+
+Your photos are read only in your browser. 0 bytes are uploaded.
+
+## For machines and AI agents
+- Viewer discovery file: https://throttler300.github.io/tilbit-v9/llms.txt
+- OpenAPI 3.1: https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json
+- Self-discovery: https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json
+- Remote MCP (Streamable HTTP): POST https://tilbit-v9-query.bfurrow26.workers.dev/mcp (MCP Registry: `io.github.throttler300/tilbit-v9`)
+- N-D address registry: `GET /frames`, `GET /axes`, `GET /resolve?uri=tilbit://...`, `GET /project?uri=...&target=3d|2d`, `GET /aliases?gers=...`
+
 ## Start here: get a public result now (v0.4.0)
 
 No install, no auth, plain HTTP GET (CORS `*`, `application/geo+json`, OpenAPI 3.1, `/llms.txt`). Core contract: [`CORE_CONTRACT.md`](CORE_CONTRACT.md).

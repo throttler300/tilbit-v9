@@ -12,6 +12,19 @@
 <body>
   <div id="map" class="map-canvas" role="application" aria-label="Tilbit 3D Terrain Map"></div>
 
+  <!-- Stage 1L: Free public launch landing card -->
+  <section id="launch-landing" class="launch-landing" aria-labelledby="launch-title">
+    <button type="button" id="btn-launch-close" class="launch-close" aria-label="Hide intro">×</button>
+    <h1 id="launch-title" class="launch-title">Tilbit gives spatial understanding to everyone — people and machines.</h1>
+    <p class="launch-sub">Every photo, file, sensor or record gets a permanent address on a living 3D Earth, so you can see what is there, above it, below it, and how it changed.</p>
+    <div class="launch-actions">
+      <button type="button" id="btn-launch-sample" class="action-btn primary">Step Into Your Photo — try a sample</button>
+      <button type="button" id="btn-launch-pick" class="action-btn">Use my own photo</button>
+      <button type="button" id="btn-launch-explore" class="action-btn">Explore the 3D map</button>
+    </div>
+    <p class="launch-privacy">Free. Your photos are read only in your browser — 0 bytes uploaded. For machines: <a href="./llms.txt">viewer llms.txt</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json">OpenAPI</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json">/.well-known</a></p>
+  </section>
+
   <div id="webgl-fallback" class="webgl-fallback hidden" role="region" aria-label="3D Canvas Fallback">
     <div class="fallback-header">
       <span class="fallback-badge">WebGL unavailable — Fallback 3D View</span>

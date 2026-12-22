@@ -42,3 +42,8 @@
 - `GET /project?uri=tilbit://...&target=3d|2d` — Deterministic `N-D -> 3D -> 2D` down-projection
 - `GET /aliases?gers=<id>` — Overture Maps GERS -> Frame 0 `tilbit://` URI resolution
 - MCP tools on `POST /mcp`: `list_frames`, `list_axes`, `resolve_uri`, `project_uri`, `resolve_gers_alias`
+
+## Free Public Launch (Stage 1L)
+- Tilbit gives spatial understanding to everyone — people and machines. Free to use.
+- Live viewer: https://throttler300.github.io/tilbit-v9/ — "Step Into Your Photo": pick a geotagged JPEG (read only in the browser, 0 bytes uploaded) or try the sample; the camera lands at the photo's EXIF pose inside a ±5–10 m uncertainty ring.
+- README: https://github.com/throttler300/tilbit-v9#readme
