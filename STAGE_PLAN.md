@@ -1,4 +1,4 @@
-# Tilbit Locked Stage Execution Plan (v1 — Pre-Approved)
+# Tilbit Locked Stage Execution Plan (v2 — Amended Dec 22, 2026 4:33 PM CT)
 
 **Date:** December 22, 2026 (America/Chicago, UTC-6)
 **Approved:** Matt Rottler, 2026-12-22 3:59 PM CT (pre-approval, "Create the plan, execute the build"; final scope locked 4:17 PM CT)
@@ -12,6 +12,7 @@
 2. **One builder per stage, one complete instruction.**
 3. **Binary done-proofs only.** Exit `0` = PASS, non-zero = FAIL. Never fake or substitute test passes.
 4. **Mandatory binary moat check in every stage.**
+   - **Usage Sensor Gate (v2, Stages 2–7):** `python3 scripts/usage_sensor.py --require-nonzero` MUST exit `0` (non-zero outside visits, files dropped/resolves, or repeat use on `/metrics/summary`; counts only, zero PII).
 5. **Hard MATT Gates (never crossed without explicit written sign-off & PLAN.lock v2+ bump):** `CHARGES_ENABLED = "true"`, any `> $0` spend, `.com`/brand purchase, individual/external outreach, or third-party code sharing.
 
 ---
@@ -40,6 +41,19 @@
 - **Binary Moat Check (Moat 1 — DNS-Style Registry Immutability):** `POST /frames` with a mutated `method_hash` on an existing `frame_id@ver` returns HTTP 409/422; `GET /resolve` returns signed `registry_authority`, `method_hash`, and `content_sha256`.
 - **Out of Scope:** Scenario branches & link graph writes (Stage 2), LAS/LAZ/3DGS binary conversion (Stage 3), automated VPS & live WS sync (Stage 4), charges/outreach (Stage 8).
 - **Effort:** 1–2 days.
+
+---
+
+## Stage 1L — Free Public Launch & Zero-AI Usage Sensor (ADDED IN PLAN.lock v2)
+- **Goal:** Ship a public landing/README pointing to the live viewer, the <30-second try-it flow for "Step Into Your Photo", and keep machine discovery (`llms.txt`, `openapi.json`, `/.well-known/tilbit.json`, `/mcp`) current. Operate the zero-AI usage sensor (`scripts/usage_sensor.py`) reading Worker `/metrics/summary` (outside visits, files dropped/resolves, repeat use — counts only, zero PII, users' data stays private). No outreach, no spend, `CHARGES_ENABLED = "false"`.
+- **Capabilities Delivered:** Free public launch readiness + privacy-preserving usage telemetry sensor gating Stages 2–7.
+- **File/Dir Allowlist:** `README.md`, `docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/llms.txt`, `docs/openapi.json`, `scripts/usage_sensor.py`, `tests/test_viewer_docs.py`, `tests/test_rail_check.py`.
+- **Binary Done-Proofs:**
+  1. `python3 scripts/usage_sensor.py --json` exits `0` (reports real counts from `/metrics/summary`, `pii_logged == false`).
+  2. Live viewer (`https://throttler300.github.io/tilbit-v9/`), `/llms.txt`, `/openapi.json`, `/.well-known/tilbit.json`, and `/mcp` return HTTP 200.
+  3. `CHARGES_ENABLED = "false"` in `wrangler.toml`.
+- **Out of Scope:** Individual outreach, any spending, charges, or Stage 2+ engine writes.
+- **Effort:** 0.5 day.
 
 ---
 

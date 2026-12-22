@@ -1,5 +1,5 @@
 {
-  "version": "v1",
+  "version": "v2",
   "approved": "Matt Rottler, 2026-12-22 3:59 PM CT (pre-approval, \"Create the plan, execute the build\")",
   "locked_at_ct": "2026-12-22T16:17:00-06:00",
   "ceiling_capability_count": 32,
@@ -14,7 +14,7 @@
   },
   "locked_files": {
     "CEILING_AND_ARCHITECTURE.md": "48bfc9fd9b738f7ba5750d69759cf0cad44357faf5123b5842c3137a6ab74bef",
-    "STAGE_PLAN.md": "0ab5e3c12688c030901e04838faae6237ccd9a3552b675d820f533eebe0c5de9"
+    "STAGE_PLAN.md": "6fd90b7a4d9338f5957b636f71334b6f055fd97da27bdb41de7a252379769e07"
   },
   "stages": {
     "stage-0": {
@@ -27,7 +27,8 @@
         "STAGE_PLAN.md",
         "scripts/rail_check.py",
         ".github/workflows/rail-check.yml",
-        "tests/test_rail_check.py"
+        "tests/test_rail_check.py",
+        "scripts/usage_sensor.py"
       ],
       "done_proofs": [
         "python3 scripts/rail_check.py --verify-lock"
@@ -77,6 +78,28 @@
         "node --test workers/tilbit-v9-query/test/parity.test.mjs"
       ]
     },
+    "stage-1l": {
+      "name": "Free Public Launch & Zero-AI Usage Sensor",
+      "capabilities": [
+        "FREE_PUBLIC_LAUNCH",
+        "USAGE_SENSOR"
+      ],
+      "allowlist": [
+        "README.md",
+        "docs/index.html",
+        "docs/styles.css",
+        "docs/app.js",
+        "docs/llms.txt",
+        "docs/openapi.json",
+        "scripts/usage_sensor.py",
+        "tests/test_viewer_docs.py",
+        "tests/test_rail_check.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --json",
+        "python3 scripts/rail_check.py --verify-lock"
+      ]
+    },
     "stage-2": {
       "name": "Cross-Frame Link Graph & Scenario Branches (Fork / Diff / Merge)",
       "capabilities": [
@@ -99,6 +122,9 @@
         "docs/styles.css",
         "tests/test_links_and_branches_v1.py",
         "contract/**"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-3": {
@@ -115,6 +141,9 @@
         "workers/tilbit-v9-query/src/router.js",
         "contract/golden_conversions/**",
         "tests/test_converters_v1.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-4": {
@@ -141,6 +170,9 @@
         "docs/app.js",
         "docs/index.html",
         "tests/test_observe_fusion_v1.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-5": {
@@ -159,6 +191,9 @@
         "src/tilbit_v9/tier1/crypto.py",
         "src/tilbit_v9/claims.py",
         "tests/test_volumetric_rights_v1.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-6": {
@@ -182,6 +217,9 @@
         "docs/llms.txt",
         "server.json",
         "tests/test_ask_and_mcp_v1.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-7": {
@@ -203,6 +241,9 @@
         "docs/app.js",
         "docs/index.html",
         "tests/test_simulate_and_plugins_v1.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/usage_sensor.py --require-nonzero"
       ]
     },
     "stage-8": {
@@ -210,5 +251,8 @@
       "matt_gated": true,
       "allowlist": []
     }
-  }
+  },
+  "amended_at_ct": "2026-12-22T16:33:00-06:00",
+  "amended_reason": "Matt delegated plan amendment: add Stage 1L (free public launch) after Stage 1 and require non-zero zero-AI usage sensor output for Stages 2-7.",
+  "prior_lock_version": "v1"
 }

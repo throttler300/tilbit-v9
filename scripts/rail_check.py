@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+VALID_LOCK_VERSION = "v2"
+
 FORBIDDEN_PATTERNS = [
     (r'CHARGES_ENABLED\s*=\s*["\']?true["\']?', "MATT-GATE VIOLATION: CHARGES_ENABLED set to true without v2+ lock approval"),
 ]
@@ -37,6 +39,10 @@ def load_lock(root: Path) -> dict:
 
 def verify_lock_hashes(root: Path, lock: dict) -> list[str]:
     errors = []
+    if lock.get("version") != VALID_LOCK_VERSION:
+        errors.append(
+            f"LOCK VERSION VIOLATION: expected PLAN.lock version {VALID_LOCK_VERSION!r}, got {lock.get('version')!r}"
+        )
     for rel_path, expected_hash in lock.get("locked_files", {}).items():
         p = root / rel_path
         if not p.exists():
@@ -113,6 +119,9 @@ def check_stage_diff(root: Path, lock: dict, stage_id: str, files: list[str]) ->
         return [f"MATT-GATE VIOLATION: {stage_id} requires explicit Matt sign-off and PLAN.lock v2+ bump"]
     non_parking = [f for f in files if f != "PARKING_LOT.md"]
     if non_parking == ["STAGE.current"]:
+        return scan_forbidden_content(root, files)
+    gov_allow = stages.get("stage-0", {}).get("allowlist", [])
+    if non_parking and all(match_any_glob(f, gov_allow) for f in non_parking) and "PLAN.lock" in non_parking:
         return scan_forbidden_content(root, files)
     allowlist = stages[stage_id].get("allowlist", [])
     errors = []
