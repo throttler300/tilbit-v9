@@ -1,163 +1,211 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>Tilbit — Free 2D &amp; 3D Spatial Viewer</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Drop a pin or drag any GeoJSON, CSV, GPX, or KML file to see instant elevation, flood zone, soil, and a rotatable 3D view. Free, private, zero signup.">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="./styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tilbit — 3D Spatial Addressing Protocol</title>
+  <meta name="description" content="Experience Tilbit's millimeter-scale 3D addressing protocol (ITRF2020 ECEF + 114-bit Morton) over real 3D satellite terrain. Tap anywhere, drag height, compare true 3D distance." />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <h1>Tilbit</h1>
-      <span class="tagline">Instant 2D &amp; 3D spatial viewer — no signup, no install</span>
+  <div id="map" class="map-canvas" role="application" aria-label="Tilbit 3D Terrain Map"></div>
+
+  <div id="webgl-fallback" class="webgl-fallback hidden" role="region" aria-label="3D Canvas Fallback">
+    <div class="fallback-header">
+      <span class="fallback-badge">WebGL unavailable — Fallback 3D View</span>
+      <span id="fallback-note" class="fallback-note">Interactive 3D addressing math &amp; terrain tiles still active.</span>
     </div>
-    <span class="pill-badge">Free Public Beta · Private by Default</span>
+    <canvas id="fallback-canvas"></canvas>
+  </div>
+
+  <!-- Floating Top HUD -->
+  <header class="top-hud" aria-label="Navigation and Search">
+    <div class="hud-row">
+      <div class="brand-pill" title="Tilbit v9 — ITRF2020 3D Addressing">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">TILBIT</span>
+        <span class="brand-tag">3D</span>
+      </div>
+
+      <form id="search-form" class="search-box" role="search">
+        <input id="search-input" type="search" placeholder="Fly anywhere…" aria-label="Fly anywhere on Earth" autocomplete="off" />
+        <button type="submit" id="search-btn" class="icon-btn" aria-label="Search location">Go</button>
+      </form>
+
+      <button type="button" id="btn-my-spot" class="hud-btn accent-btn" title="Fly to your own location in 3D">
+        <span aria-hidden="true">◎</span> My 3D Spot
+      </button>
+
+      <label class="hud-btn secondary-btn file-btn" title="Drop or open GeoJSON, CSV, GPX, or KML">
+        <span>+ File</span>
+        <input id="file-input" type="file" accept=".geojson,.json,.csv,.tsv,.gpx,.kml" hidden />
+      </label>
+
+      <button type="button" id="btn-basemap" class="hud-btn secondary-btn" title="Switch satellite, hybrid, or street basemap">
+        Sat
+      </button>
+    </div>
+
+    <!-- Discovery Demo & Toy Strip -->
+    <nav class="demo-strip" aria-label="Interactive 3D Demos">
+      <button type="button" class="demo-pill" data-demo="vertical_stack">Vertical Stack</button>
+      <button type="button" class="demo-pill" data-demo="canyon_lift">Canyon Lift</button>
+      <button type="button" class="demo-pill" data-demo="drone_field">Drone Field</button>
+      <button type="button" id="btn-compare" class="demo-pill compare-pill" aria-pressed="false">Compare 2nd Pin</button>
+    </nav>
+    <!-- Reactive Micro-Nudge Discovery Cue -->
+    <div id="nudge-pill" class="nudge-pill" role="status" aria-live="polite">
+      <span class="nudge-dot" aria-hidden="true"></span>
+      <span id="nudge-text">Drag the height slider — watch 2D GPS freeze while Tilbit moves in 3D</span>
+    </div>
   </header>
 
-  <main class="container">
-    <section class="controls-bar" aria-label="Quick locations and coordinate search">
-      <div class="samples">
-        <span class="samples-label">Try a spot:</span>
-        <button type="button" class="btn" data-sample="seattle">Seattle Waterfront</button>
-        <button type="button" class="btn" data-sample="austin">Austin, TX</button>
-        <button type="button" class="btn" data-sample="greene">Greene, IA</button>
-        <button type="button" class="btn" data-sample="tokyo">Tokyo (Non-US)</button>
-      </div>
-      <form id="coordForm" class="coord-form">
-        <input id="latInput" type="number" step="any" placeholder="Lat" aria-label="Latitude" value="47.54">
-        <input id="lonInput" type="number" step="any" placeholder="Lon" aria-label="Longitude" value="-122.34">
-        <button type="submit" class="btn btn-primary">Inspect</button>
-      </form>
-    </section>
+  <!-- Floating Thumb-Friendly Tilbit 3D Address Card (Bottom Sheet on Mobile) -->
+  <section id="address-card" class="address-card" aria-label="Tilbit 3D Address Inspector">
+    <button type="button" id="card-toggle" class="sheet-handle" aria-label="Expand or collapse 3D address card" aria-expanded="true">
+      <span class="handle-bar" aria-hidden="true"></span>
+    </button>
 
-    <section id="dropzone" class="dropzone" aria-label="Upload spatial file">
-      <div class="dropzone-text">
-        <strong>Drop a file here</strong> (GeoJSON, CSV with lat/lon, GPX, or KML) — parsed locally in your browser.
+    <div class="card-header">
+      <div class="spot-title-wrap">
+        <h1 id="spot-title" class="spot-title">Hoover Dam Crest</h1>
+        <span id="spot-elev-summary" class="spot-subtitle">Loading terrain elevation…</span>
       </div>
-      <div>
-        <input id="fileInput" type="file" accept=".geojson,.json,.csv,.tsv,.gpx,.kml" hidden>
-        <button id="pickFileBtn" type="button" class="btn">Choose File</button>
+      <div class="mode-tabs" role="tablist" aria-label="Inspector View">
+        <button type="button" id="tab-human" class="mode-tab active" role="tab" aria-selected="true">3D Proof</button>
+        <button type="button" id="tab-machine" class="mode-tab" role="tab" aria-selected="false">Machines</button>
       </div>
-    </section>
+    </div>
 
-    <div id="banner" class="banner" role="status" aria-live="polite"></div>
+    <div id="card-body" class="card-body">
+      <!-- HUMAN / 3D PROOF VIEW -->
+      <div id="pane-human" class="pane">
+        <!-- Side-by-side 2D Collision vs Tilbit 3D Proof -->
+        <div class="proof-grid">
+          <div id="box-2d" class="proof-box proof-2d">
+            <div class="proof-label-row">
+              <span class="proof-label">Standard 2D GPS</span>
+              <span id="badge-2d-collision" class="pill-warn">Same 2D pin</span>
+            </div>
+            <div id="val-latlon" class="mono-val">36.016000, -114.737700</div>
+            <div id="note-2d" class="proof-foot">Blind to underground, floors &amp; airspace</div>
+          </div>
 
-    <section class="main-grid">
-      <div class="card">
-        <div class="card-header">
-          <h2>Map &amp; 3D Elevation</h2>
-          <div class="tabs" role="tablist">
-            <button id="tab2d" type="button" class="tab-btn active" role="tab">2D Map</button>
-            <button id="tab3d" type="button" class="tab-btn" role="tab">3D View</button>
+          <div id="box-3d" class="proof-box proof-3d">
+            <div class="proof-label-row">
+              <span class="proof-label">Tilbit 3D Address</span>
+              <button type="button" id="btn-copy-morton" class="mini-copy" title="Copy 114-bit Morton address">Copy</button>
+            </div>
+            <div id="val-morton" class="mono-val accent-text">0x0d531404…622638</div>
+            <div id="val-ecef" class="mono-sub">X -2161478.836 · Y -4691258.626 · Z 3729848.614 m</div>
           </div>
         </div>
-        <div class="stage">
-          <div id="map2d" aria-label="Interactive 2D map — click anywhere to drop a pin"></div>
-          <div id="view3d-wrap">
-            <canvas id="canvas3d" aria-label="Rotatable 3D elevation view"></canvas>
-            <div class="view3d-toolbar">
-              <label>Vertical exaggeration: <input id="zScale" type="range" min="0.5" max="4" step="0.25" value="1.5"></label>
-              <button id="reset3d" type="button" class="btn">Reset Orbit</button>
+
+        <!-- Live Altitude / Depth Slider -->
+        <div class="slider-block">
+          <div class="slider-top">
+            <span class="slider-label">Height vs. Ground (<span id="val-band">Structure / Rooftop</span>)</span>
+            <span id="val-alt-readout" class="alt-readout">+25.0 m AGL · 374.8 m ASL</span>
+          </div>
+          <input id="agl-slider" class="agl-slider" type="range" min="-20" max="250" step="1" value="25" aria-label="Height above or below ground in meters" />
+          <div class="preset-row" role="group" aria-label="Height Presets">
+            <button type="button" class="preset-chip" data-agl="-3">Underground -3m</button>
+            <button type="button" class="preset-chip" data-agl="0">Ground 0m</button>
+            <button type="button" class="preset-chip active" data-agl="25">Rooftop +25m</button>
+            <button type="button" class="preset-chip" data-agl="90">Drone +90m</button>
+          </div>
+        </div>
+
+        <!-- Compare 2nd Pin Panel -->
+        <div id="compare-panel" class="sub-panel hidden">
+          <div class="sub-panel-head">
+            <span class="sub-title">Compare 2 Spots in True 3D</span>
+            <div class="sub-actions">
+              <button type="button" id="btn-compare-same2d" class="mini-btn">Stack Same 2D Pin</button>
+              <button type="button" id="btn-compare-close" class="mini-btn">Done</button>
             </div>
           </div>
+          <div id="compare-prompt" class="compare-prompt">Tap a second spot on the map — or tap "Stack Same 2D Pin" to compare two heights at the same lat/lon.</div>
+          <div id="compare-metrics" class="metric-grid hidden">
+            <div class="metric-cell highlight">
+              <span class="m-label">True 3D ECEF Dist</span>
+              <span id="cmp-3d" class="m-val">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="m-label">Flat 2D Map Dist</span>
+              <span id="cmp-2d" class="m-val">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="m-label">Δ Elevation</span>
+              <span id="cmp-dh" class="m-val">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="m-label">3D Slope</span>
+              <span id="cmp-slope" class="m-val">—</span>
+            </div>
+          </div>
+          <div id="compare-mortons" class="compare-mortons hidden"></div>
+        </div>
+
+        <!-- Dataset / File / Trail Lift Panel -->
+        <div id="dataset-panel" class="sub-panel hidden">
+          <div class="sub-panel-head">
+            <span id="dataset-title" class="sub-title">3D Lifted Dataset</span>
+            <div class="sub-actions">
+              <button type="button" id="btn-export-geojson" class="mini-btn">3D GeoJSON</button>
+              <button type="button" id="btn-export-csv" class="mini-btn">CSV + ECEF</button>
+              <button type="button" id="btn-dataset-clear" class="mini-btn">Clear</button>
+            </div>
+          </div>
+          <div id="dataset-lift-badge" class="lift-badge">Lifted via global terrain tiles</div>
+          <div id="dataset-metrics" class="metric-grid"></div>
+          <div id="profile-wrap" class="profile-wrap hidden">
+            <div class="profile-label">Elevation Profile (m ASL)</div>
+            <svg id="profile-svg" class="profile-svg" viewBox="0 0 320 56" preserveAspectRatio="none" aria-label="Elevation profile chart"></svg>
+          </div>
+        </div>
+
+        <!-- Action Row -->
+        <div class="action-row">
+          <button type="button" id="btn-share-link" class="action-btn primary">Copy 3D Link</button>
+          <button type="button" id="btn-verify-3dep" class="action-btn">Verify US 3DEP</button>
+          <span id="worker-status" class="worker-status">Global Terrarium DEM</span>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2 id="summaryTitle">Location Summary</h2>
-          <span id="coverageBadge" class="badge neutral">Ready</span>
+      <!-- WHAT MACHINES SEE VIEW -->
+      <div id="pane-machine" class="pane hidden">
+        <div class="machine-intro">
+          Autonomous agents, drones &amp; GIS pipelines consume this exact deterministic <code>tilbit.envelope/v1</code> payload with zero human translation.
         </div>
-        <div class="summary-body">
-          <div id="plainSummary" style="font-size:0.92rem;color:#334155;">
-            Click anywhere on the map, tap a sample spot, or drop a file to see plain-English elevation, flood zone, soil, and nearby landmarks.
-          </div>
-
-          <div class="fact-grid">
-            <div class="fact-box">
-              <div class="fact-label">Elevation</div>
-              <div id="factElevation" class="fact-value">—</div>
-              <div id="factElevationSub" class="fact-sub"></div>
-            </div>
-            <div class="fact-box">
-              <div class="fact-label">Flood Zone</div>
-              <div id="factFlood" class="fact-value">—</div>
-              <div id="factFloodSub" class="fact-sub"></div>
-            </div>
-            <div class="fact-box">
-              <div class="fact-label">Soil</div>
-              <div id="factSoil" class="fact-value">—</div>
-              <div id="factSoilSub" class="fact-sub"></div>
-            </div>
-            <div class="fact-box">
-              <div class="fact-label">Nearby</div>
-              <div id="factNearby" class="fact-value">—</div>
-              <div id="factNearbySub" class="fact-sub"></div>
-            </div>
-          </div>
-
-          <div id="featureList" class="feature-list" style="display:none;"></div>
-
-          <div class="export-bar" aria-label="Free exports">
-            <button id="exp3dGeoJson" type="button" class="btn">Export 3D GeoJSON</button>
-            <button id="exp2dGeoJson" type="button" class="btn">2D GeoJSON</button>
-            <button id="expCsv" type="button" class="btn">CSV with Z</button>
-            <button id="expPng" type="button" class="btn">3D PNG Snapshot</button>
-          </div>
+        <div class="mcp-row">
+          <span class="mcp-label">Remote MCP (HTTP):</span>
+          <code id="mcp-url" class="mcp-code">https://tilbit-v9-query.bfurrow26.workers.dev/mcp</code>
+          <button type="button" id="btn-copy-mcp" class="mini-copy">Copy</button>
+        </div>
+        <pre id="machine-json" class="machine-json"></pre>
+        <div class="machine-links">
+          <a href="https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json" target="_blank" rel="noopener noreferrer">/.well-known/tilbit.json</a>
+          <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json" target="_blank" rel="noopener noreferrer">/openapi.json</a>
+          <a href="https://tilbit-v9-query.bfurrow26.workers.dev/mcp" target="_blank" rel="noopener noreferrer">/mcp</a>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <details class="dev-drawer">
-      <summary>For Developers &amp; AI Agents (Live API, cURL &amp; Zero-Install Remote HTTP MCP)</summary>
-      <div class="dev-body">
-        <div>
-          <div class="dev-label-row">
-            <span>Runnable cURL for this exact query</span>
-            <button id="copyCurlBtn" type="button" class="btn">Copy cURL</button>
-          </div>
-          <pre id="devCurl" class="code-block"></pre>
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-card">
+      <div class="drop-title">Drop any 2D or 3D spatial file</div>
+      <div class="drop-sub">GeoJSON · CSV · GPX · KML — lifts globally into 3D in milliseconds</div>
+    </div>
+  </div>
 
-          <div class="dev-label-row">
-            <span>POST /enrich payload</span>
-            <button id="copyEnrichBtn" type="button" class="btn">Copy /enrich</button>
-          </div>
-          <pre id="devEnrich" class="code-block"></pre>
-        </div>
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-        <div>
-          <div class="dev-label-row">
-            <span>Zero-Install Remote Streamable HTTP MCP</span>
-            <button id="copyMcpBtn" type="button" class="btn">Copy MCP URL</button>
-          </div>
-          <pre id="devMcpUrl" class="code-block">https://tilbit-v9-query.bfurrow26.workers.dev/mcp</pre>
-
-          <div class="links-row">
-            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json" target="_blank" rel="noopener">/.well-known/tilbit.json</a>
-            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json" target="_blank" rel="noopener">/openapi.json</a>
-            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt" target="_blank" rel="noopener">/llms.txt</a>
-            <a href="https://github.com/throttler300/tilbit-v9" target="_blank" rel="noopener">GitHub (v0.4.0)</a>
-          </div>
-
-          <div class="dev-label-row">
-            <span>Raw JSON Response (v0.4.0)</span>
-          </div>
-          <pre id="devRawJson" class="code-block">// Run any query to inspect live JSON</pre>
-        </div>
-      </div>
-    </details>
-
-    <footer>
-      Free &amp; private by default — files are parsed locally in your browser; zero signup, zero tracking.
-      Coming soon (free public beta): bulk enrichment &amp; hosted revocable encrypted shares.
-      · <a href="https://github.com/throttler300/tilbit-v9" target="_blank" rel="noopener">Source on GitHub</a>
-    </footer>
-  </main>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

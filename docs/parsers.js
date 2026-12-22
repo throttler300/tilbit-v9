@@ -285,3 +285,59 @@ export function toCsvWithZ(features) {
   }
   return lines.join('\n') + '\n';
 }
+
+export function toTilbit3DGeoJSON(features, addressFn) {
+  return {
+    type: 'FeatureCollection',
+    features: features.map((f) => {
+      const z = f.z !== null && Number.isFinite(f.z) ? f.z : 0;
+      const addr = typeof addressFn === 'function' ? addressFn(f.lon, f.lat, z, f.aglOffsetM || 0) : null;
+      return {
+        type: 'Feature',
+        id: f.id,
+        geometry: {
+          type: 'Point',
+          coordinates: f.z !== null && Number.isFinite(f.z) ? [f.lon, f.lat, addr ? addr.absElevationM : f.z] : [f.lon, f.lat],
+        },
+        properties: {
+          name: f.name,
+          elevation_m: f.z,
+          agl_offset_m: f.aglOffsetM || 0,
+          z_source: f.z_source || 'none',
+          ...(addr ? {
+            crs: 'ITRF2020',
+            ecef_x_m: addr.ecef[0],
+            ecef_y_m: addr.ecef[1],
+            ecef_z_m: addr.ecef[2],
+            morton_114: addr.morton114,
+          } : {}),
+          ...f.properties,
+        },
+      };
+    }),
+  };
+}
+
+export function toTilbitCsv(features, addressFn) {
+  const header = ['id', 'name', 'lat', 'lon', 'ground_m', 'agl_m', 'abs_elev_m', 'ecef_x_m', 'ecef_y_m', 'ecef_z_m', 'morton_114', 'z_source'];
+  const lines = [header.join(',')];
+  for (const f of features) {
+    const z = f.z !== null && Number.isFinite(f.z) ? f.z : 0;
+    const addr = typeof addressFn === 'function' ? addressFn(f.lon, f.lat, z, f.aglOffsetM || 0) : null;
+    lines.push([
+      f.id,
+      f.name,
+      f.lat,
+      f.lon,
+      f.z !== null && Number.isFinite(f.z) ? f.z : '',
+      f.aglOffsetM || 0,
+      addr ? addr.absElevationM : '',
+      addr ? addr.ecef[0] : '',
+      addr ? addr.ecef[1] : '',
+      addr ? addr.ecef[2] : '',
+      addr ? addr.morton114 : '',
+      f.z_source || 'none',
+    ].map(csvEscape).join(','));
+  }
+  return lines.join('\n') + '\n';
+}

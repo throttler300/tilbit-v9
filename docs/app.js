@@ -1,424 +1,153 @@
+// Tilbit Spatial Viewer — Play-First, Discovery-Based 3D Addressing Protocol Showcase
+// Zero build step, zero innerHTML/eval sinks, global tile-based 3D elevation ($0 spend).
+
+import {
+  buildTilbitAddress,
+  compareTwo3DSpots,
+  computeDatasetMetrics,
+  buildClientEnvelope,
+  canonicalSha256Hex,
+  encodeShareHash,
+  decodeShareHash,
+} from "./tilbit_math.js";
+import { TerrariumElevationClient } from "./elevation_tiles.js";
 import {
   detectAndParseSpatialFile,
-  to3DGeoJSON,
-  to2DGeoJSON,
-  toCsvWithZ,
-  WORKER_ENRICH_BATCH_CAP,
-  isValidLonLat,
+  toTilbit3DGeoJSON,
+  toTilbitCsv,
 } from "./parsers.js";
-import { SpatialViewer3D } from "./viewer3d.js";
+import {
+  LANDING_SPOT,
+  DEMO_VERTICAL_STACK,
+  DEMO_CANYON_LIFT,
+  DEMO_DRONE_FIELD,
+} from "./demos.js";
 
-const WORKER_ORIGIN = "https://tilbit-v9-query.bfurrow26.workers.dev";
-const FETCH_TIMEOUT_MS = 22000;
+const WORKER_BASE = "https://tilbit-v9-query.bfurrow26.workers.dev";
+const ENRICH_TIMEOUT_MS = 22000;
 
-const SAMPLES = {
-  seattle: { name: "Seattle Waterfront, WA", lat: 47.54, lon: -122.34 },
-  austin: { name: "Austin, TX", lat: 30.2672, lon: -97.7431 },
-  greene: { name: "Greene, IA", lat: 42.895, lon: -92.8013 },
-  tokyo: { name: "Tokyo, Japan (non-US test)", lat: 35.6762, lon: 139.6503 },
-};
+const terrarium = new TerrariumElevationClient();
 
+// --- App State ---
 const state = {
-  mode: "pin",
-  features: [],
-  lastPointResp: null,
-  lastEnrichResp: null,
-  lastEnrichPayload: null,
-  activeAbort: null,
+  map: null,
+  mapReady: false,
+  basemap: "sat", // sat | hybrid | map
+  pinA: {
+    name: LANDING_SPOT.name,
+    lon: LANDING_SPOT.lon,
+    lat: LANDING_SPOT.lat,
+    groundM: 350,
+    aglM: LANDING_SPOT.agl,
+    addr: null,
+    verification: null,
+  },
+  compareMode: false,
+  pinB: null,
+  dataset: null, // { title, features, polygonRing, liftInfo }
+  activeDemo: null,
+  machineView: false,
+  tried: {
+    slider: false,
+    tap: false,
+    compare: false,
+    spotOrSearch: false,
+  },
 };
 
-const el = (id) => document.getElementById(id);
-const bannerEl = el("banner");
-const latInput = el("latInput");
-const lonInput = el("lonInput");
-const summaryTitle = el("summaryTitle");
-const coverageBadge = el("coverageBadge");
-const factElevation = el("factElevation");
-const factElevationSub = el("factElevationSub");
-const factFlood = el("factFlood");
-const factFloodSub = el("factFloodSub");
-const factSoil = el("factSoil");
-const factSoilSub = el("factSoilSub");
-const factNearby = el("factNearby");
-const factNearbySub = el("factNearbySub");
-const plainSummaryEl = el("plainSummary");
-const featureListEl = el("featureList");
-const devCurlEl = el("devCurl");
-const devEnrichEl = el("devEnrich");
-const devRawJsonEl = el("devRawJson");
+// --- DOM refs ---
+const el = {
+  map: document.getElementById("map"),
+  webglFallback: document.getElementById("webgl-fallback"),
+  fallbackNote: document.getElementById("fallback-note"),
+  searchForm: document.getElementById("search-form"),
+  searchInput: document.getElementById("search-input"),
+  btnMySpot: document.getElementById("btn-my-spot"),
+  fileInput: document.getElementById("file-input"),
+  btnBasemap: document.getElementById("btn-basemap"),
+  demoPills: [...document.querySelectorAll(".demo-pill[data-demo]")],
+  btnCompare: document.getElementById("btn-compare"),
+  nudgePill: document.getElementById("nudge-pill"),
+  nudgeText: document.getElementById("nudge-text"),
+  addressCard: document.getElementById("address-card"),
+  cardToggle: document.getElementById("card-toggle"),
+  spotTitle: document.getElementById("spot-title"),
+  spotElevSummary: document.getElementById("spot-elev-summary"),
+  tabHuman: document.getElementById("tab-human"),
+  tabMachine: document.getElementById("tab-machine"),
+  paneHuman: document.getElementById("pane-human"),
+  paneMachine: document.getElementById("pane-machine"),
+  box2d: document.getElementById("box-2d"),
+  badge2dCollision: document.getElementById("badge-2d-collision"),
+  valLatLon: document.getElementById("val-latlon"),
+  note2d: document.getElementById("note-2d"),
+  valMorton: document.getElementById("val-morton"),
+  valEcef: document.getElementById("val-ecef"),
+  btnCopyMorton: document.getElementById("btn-copy-morton"),
+  valBand: document.getElementById("val-band"),
+  valAltReadout: document.getElementById("val-alt-readout"),
+  aglSlider: document.getElementById("agl-slider"),
+  presetChips: [...document.querySelectorAll(".preset-chip")],
+  comparePanel: document.getElementById("compare-panel"),
+  comparePrompt: document.getElementById("compare-prompt"),
+  compareMetrics: document.getElementById("compare-metrics"),
+  compareMortons: document.getElementById("compare-mortons"),
+  cmp3d: document.getElementById("cmp-3d"),
+  cmp2d: document.getElementById("cmp-2d"),
+  cmpDh: document.getElementById("cmp-dh"),
+  cmpSlope: document.getElementById("cmp-slope"),
+  btnCompareSame2d: document.getElementById("btn-compare-same2d"),
+  btnCompareClose: document.getElementById("btn-compare-close"),
+  datasetPanel: document.getElementById("dataset-panel"),
+  datasetTitle: document.getElementById("dataset-title"),
+  datasetLiftBadge: document.getElementById("dataset-lift-badge"),
+  datasetMetrics: document.getElementById("dataset-metrics"),
+  profileWrap: document.getElementById("profile-wrap"),
+  profileSvg: document.getElementById("profile-svg"),
+  btnExportGeojson: document.getElementById("btn-export-geojson"),
+  btnExportCsv: document.getElementById("btn-export-csv"),
+  btnDatasetClear: document.getElementById("btn-dataset-clear"),
+  btnShareLink: document.getElementById("btn-share-link"),
+  btnVerify3dep: document.getElementById("btn-verify-3dep"),
+  workerStatus: document.getElementById("worker-status"),
+  mcpUrl: document.getElementById("mcp-url"),
+  btnCopyMcp: document.getElementById("btn-copy-mcp"),
+  machineJson: document.getElementById("machine-json"),
+  dropOverlay: document.getElementById("drop-overlay"),
+  toast: document.getElementById("toast"),
+};
 
-const viewer3d = new SpatialViewer3D(el("canvas3d"));
-let map = null;
-let markerLayer = null;
-
-function initMap() {
-  if (typeof window.L !== "undefined") {
-    map = window.L.map("map2d", { zoomControl: true }).setView([47.54, -122.34], 12);
-    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors",
-    }).addTo(map);
-    markerLayer = window.L.layerGroup().addTo(map);
-    map.on("click", (ev) => {
-      const lat = Math.round(ev.latlng.lat * 1e6) / 1e6;
-      const lon = Math.round(ev.latlng.lng * 1e6) / 1e6;
-      querySinglePin(lat, lon, "Dropped Pin");
-    });
-  } else {
-    const mapDiv = el("map2d");
-    mapDiv.textContent = "2D map tiles unavailable offline — switch to the 3D View tab or enter coordinates above.";
-    mapDiv.style.padding = "24px";
-    mapDiv.style.color = "#475569";
-  }
+// --- Utilities ---
+let toastTimer = null;
+function showToast(msg, ms = 2600) {
+  el.toast.textContent = msg;
+  el.toast.classList.remove("hidden");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.add("hidden"), ms);
 }
 
-function showBanner(kind, message) {
-  if (!message) {
-    bannerEl.className = "banner";
-    bannerEl.textContent = "";
-    return;
-  }
-  bannerEl.className = "banner visible " + kind;
-  bannerEl.textContent = message;
+function fmtDist(m) {
+  if (!Number.isFinite(m)) return "—";
+  if (m >= 1000) return (m / 1000).toFixed(2) + " km";
+  return m.toFixed(2) + " m";
 }
 
-function updateMapMarkers(features) {
-  if (!map || !markerLayer) return;
-  markerLayer.clearLayers();
-  const bounds = [];
-  for (const f of features) {
-    const m = window.L.circleMarker([f.lat, f.lon], {
-      radius: 7,
-      color: f.z !== null ? "#0369a1" : "#d97706",
-      fillColor: f.z !== null ? "#0ea5e9" : "#fbbf24",
-      fillOpacity: 0.85,
-      weight: 2,
-    });
-    const zText = f.z !== null ? (Math.round(f.z * 3.28084) + " ft (" + f.z.toFixed(1) + " m)") : "No US 3DEP elevation";
-    // Safe DOM element tooltip prevents any HTML/XSS injection from untrusted uploaded filenames or properties
-    const tipNode = document.createElement("span");
-    tipNode.textContent = String(f.name) + " — " + zText;
-    m.bindTooltip(tipNode);
-    m.addTo(markerLayer);
-    bounds.push([f.lat, f.lon]);
-  }
-  if (bounds.length === 1) map.setView(bounds[0], 13);
-  else if (bounds.length > 1) map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+function fmtSignedM(m) {
+  const s = m >= 0 ? "+" : "";
+  return s + m.toFixed(1) + " m";
 }
 
-function renderFeatureList(features) {
-  featureListEl.textContent = "";
-  if (features.length <= 1) {
-    featureListEl.style.display = "none";
-    return;
-  }
-  featureListEl.style.display = "block";
-  const maxShow = Math.min(features.length, 50);
-  for (let i = 0; i < maxShow; i++) {
-    const f = features[i];
-    const row = document.createElement("div");
-    row.className = "feature-row";
-    const left = document.createElement("span");
-    left.textContent = f.name + " (" + f.lat.toFixed(4) + ", " + f.lon.toFixed(4) + ")";
-    const right = document.createElement("strong");
-    right.textContent =
-      f.z !== null && Number.isFinite(f.z)
-        ? Math.round(f.z * 3.28084) + " ft / " + f.z.toFixed(1) + " m"
-        : "No Z";
-    row.appendChild(left);
-    row.appendChild(right);
-    featureListEl.appendChild(row);
-  }
-  if (features.length > maxShow) {
-    const more = document.createElement("div");
-    more.className = "feature-row";
-    more.textContent = "…and " + (features.length - maxShow) + " more features (all included in exports).";
-    featureListEl.appendChild(more);
-  }
-}
-
-function updateDevDrawer() {
-  if (state.mode === "pin" && state.features.length) {
-    const f = state.features[0];
-    const url = WORKER_ORIGIN + "/point?lat=" + f.lat + "&lon=" + f.lon + "&radius_m=1500";
-    devCurlEl.textContent = 'curl -s "' + url + '" | jq .summary';
-    const sampleEnrich = {
-      input: {
-        type: "FeatureCollection",
-        features: [{ type: "Feature", id: f.id, geometry: { type: "Point", coordinates: [f.lon, f.lat] }, properties: { name: f.name } }],
-      },
-      layers: ["elevation", "flood"],
-      detail: "compact",
-    };
-    devEnrichEl.textContent =
-      'curl -s -X POST "' + WORKER_ORIGIN + '/enrich" \\\n' +
-      '  -H "Content-Type: application/json" \\\n' +
-      "  -d '" + JSON.stringify(sampleEnrich) + "'";
-    devRawJsonEl.textContent = state.lastPointResp
-      ? JSON.stringify(state.lastPointResp, null, 2).slice(0, 8000)
-      : "// Waiting for live response…";
-  } else if (state.mode === "file" && state.lastEnrichPayload) {
-    const payloadStr = JSON.stringify(state.lastEnrichPayload, null, 2);
-    devCurlEl.textContent =
-      'curl -s -X POST "' + WORKER_ORIGIN + '/enrich" \\\n' +
-      '  -H "Content-Type: application/json" \\\n' +
-      "  -d '" + JSON.stringify(state.lastEnrichPayload).slice(0, 900) + "'";
-    devEnrichEl.textContent = payloadStr.slice(0, 3000);
-    devRawJsonEl.textContent = state.lastEnrichResp
-      ? JSON.stringify(state.lastEnrichResp, null, 2).slice(0, 8000)
-      : "// Local file loaded (no live enrich response yet).";
-  }
-}
-
-async function fetchWithTimeout(url, options = {}) {
-  if (state.activeAbort) state.activeAbort.abort();
-  const ctrl = new AbortController();
-  state.activeAbort = ctrl;
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+async function copyText(text, label = "Copied") {
   try {
-    return await fetch(url, { ...options, signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
+    await navigator.clipboard.writeText(text);
+    showToast(label);
+  } catch (_err) {
+    showToast("Copy unavailable — select text manually");
   }
 }
 
-function setCoverageBadge(status) {
-  if (status === "full") {
-    coverageBadge.className = "badge ok";
-    coverageBadge.textContent = "US Federal Coverage";
-  } else if (status === "partial") {
-    coverageBadge.className = "badge warn";
-    coverageBadge.textContent = "Partial Coverage";
-  } else if (status === "outside_coverage") {
-    coverageBadge.className = "badge warn";
-    coverageBadge.textContent = "Outside US 3DEP Coverage";
-  } else {
-    coverageBadge.className = "badge neutral";
-    coverageBadge.textContent = status || "Ready";
-  }
-}
-
-async function querySinglePin(lat, lon, label = "Selected Location") {
-  if (!isValidLonLat(lon, lat)) {
-    showBanner("error", "Please enter a valid latitude (-90 to 90) and longitude (-180 to 180).");
-    return;
-  }
-  latInput.value = String(lat);
-  lonInput.value = String(lon);
-  state.mode = "pin";
-  state.lastPointResp = null;
-  state.features = [
-    { id: "pin-1", name: label, lon, lat, z: null, z_source: "none", coverage_status: "loading", properties: {} },
-  ];
-  summaryTitle.textContent = label;
-  setCoverageBadge("Loading live data…");
-  plainSummaryEl.textContent = "Checking live federal elevation, flood zone, soil, and nearby landmarks…";
-  factElevation.textContent = "Loading…";
-  factElevationSub.textContent = "";
-  factFlood.textContent = "Loading…";
-  factFloodSub.textContent = "";
-  factSoil.textContent = "Loading…";
-  factSoilSub.textContent = "";
-  factNearby.textContent = "Loading…";
-  factNearbySub.textContent = "";
-  showBanner("info", "Fetching live public spatial facts for " + lat.toFixed(4) + ", " + lon.toFixed(4) + "…");
-
-  updateMapMarkers(state.features);
-  viewer3d.setFeatures(state.features);
-  renderFeatureList(state.features);
-  updateDevDrawer();
-
-  const url = WORKER_ORIGIN + "/point?lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) + "&radius_m=1500";
-  try {
-    const resp = await fetchWithTimeout(url);
-    const data = await resp.json();
-    state.lastPointResp = data;
-    if (!resp.ok) {
-      throw new Error(data && data.error ? data.error : "Gateway returned HTTP " + resp.status);
-    }
-
-    const sum = data.summary || {};
-    const auto = data.autonomy || {};
-    const elevM = typeof sum.elevation_m === "number" && Number.isFinite(sum.elevation_m) ? sum.elevation_m : null;
-    const elevFt = typeof sum.elevation_ft === "number" && Number.isFinite(sum.elevation_ft) ? sum.elevation_ft : null;
-
-    state.features[0].z = elevM;
-    state.features[0].z_source = elevM !== null ? "usgs_3dep" : "unavailable";
-    state.features[0].coverage_status = auto.coverage_status || (elevM !== null ? "full" : "outside_coverage");
-    setCoverageBadge(state.features[0].coverage_status);
-
-    if (elevM !== null && elevFt !== null) {
-      factElevation.textContent = Math.round(elevFt).toLocaleString() + " ft (" + elevM.toFixed(1) + " m)";
-      factElevationSub.textContent = "USGS 3DEP elevation (~1.5 m vertical accuracy)";
-    } else {
-      factElevation.textContent = "Unavailable outside US 3DEP coverage";
-      factElevationSub.textContent = "Honest null — never fabricated as 0 ft";
-    }
-
-    const floods = Array.isArray(sum.flood_zones) ? sum.flood_zones : [];
-    factFlood.textContent = floods.length ? floods.join(", ") : (elevM !== null ? "None returned" : "US-only layer");
-    factFloodSub.textContent = "FEMA National Flood Hazard Layer (advisory)";
-
-    const soils = Array.isArray(sum.soil_units) ? sum.soil_units : [];
-    factSoil.textContent = soils.length ? soils.slice(0, 2).join("; ") : (elevM !== null ? "None returned" : "US-only layer");
-    factSoilSub.textContent = "USDA SSURGO map units";
-
-    const counts = sum.open_layer_counts || {};
-    const totalNearby = Object.values(counts).reduce((a, b) => a + (Number(b) || 0), 0);
-    const breakdown = Object.entries(counts)
-      .filter(([, v]) => Number(v) > 0)
-      .map(([k, v]) => v + " " + k.replace(/_/g, " "))
-      .slice(0, 3)
-      .join(", ");
-    factNearby.textContent = totalNearby > 0 ? totalNearby + " features within 1.5 km" : "0 open features in 1.5 km";
-    factNearbySub.textContent = breakdown || "Airports, populated places, ports, obstacles";
-
-    plainSummaryEl.textContent =
-      elevM !== null
-        ? (sum.one_line_summary || "Live spatial summary loaded.")
-        : "This coordinate is outside US federal elevation/flood/soil coverage. Coordinates are still plotted accurately in 2D and 3D.";
-
-    showBanner("", "");
-    updateMapMarkers(state.features);
-    viewer3d.setFeatures(state.features);
-    updateDevDrawer();
-  } catch (err) {
-    const isAbort = err && err.name === "AbortError";
-    setCoverageBadge("partial");
-    factElevation.textContent = "Timed out / unavailable";
-    factElevationSub.textContent = "Federal upstream was slow — pin still visible & exportable";
-    factFlood.textContent = "—";
-    factSoil.textContent = "—";
-    factNearby.textContent = "—";
-    plainSummaryEl.textContent = isAbort
-      ? "Public federal data sources took longer than 22 seconds to respond. Your pin is still plotted and exportable — try again or click another spot."
-      : "Could not complete live lookup (" + (err && err.message ? err.message : "network error") + ").";
-    showBanner("warn", plainSummaryEl.textContent);
-    updateDevDrawer();
-  }
-}
-
-async function handleUploadedFile(file) {
-  if (!file) return;
-  showBanner("info", "Reading " + file.name + " locally in your browser…");
-  let text;
-  try { text = await file.text(); } catch { showBanner("error", "Could not read file text."); return; }
-
-  let parsed;
-  try { parsed = detectAndParseSpatialFile(file.name, text, file.size); }
-  catch (err) { showBanner("error", err.message || "Could not parse file."); return; }
-
-  state.mode = "file";
-  state.features = parsed.features;
-  state.lastEnrichResp = null;
-
-  summaryTitle.textContent = file.name + " (" + parsed.format.toUpperCase() + ", " + parsed.features.length + " pts)";
-  updateMapMarkers(state.features);
-  viewer3d.setFeatures(state.features);
-  renderFeatureList(state.features);
-
-  const batch = parsed.features.slice(0, WORKER_ENRICH_BATCH_CAP);
-  const payload = {
-    input: {
-      type: "FeatureCollection",
-      features: batch.map((f) => ({
-        type: "Feature",
-        id: f.id,
-        geometry: { type: "Point", coordinates: f.z !== null ? [f.lon, f.lat, f.z] : [f.lon, f.lat] },
-        properties: { name: f.name, ...f.properties },
-      })),
-    },
-    layers: ["elevation"],
-    output_format: "tilbit_envelope",
-  };
-  state.lastEnrichPayload = payload;
-  updateDevDrawer();
-
-  const batchNote =
-    parsed.features.length > WORKER_ENRICH_BATCH_CAP
-      ? "Showing all " + parsed.features.length + " points locally; enriching the first " + WORKER_ENRICH_BATCH_CAP + " via live USGS 3DEP (free public batch cap)."
-      : "Enriching " + batch.length + " point(s) with live USGS 3DEP elevation via POST /enrich…";
-  showBanner("info", batchNote);
-  setCoverageBadge("Enriching…");
-
-  try {
-    const resp = await fetchWithTimeout(WORKER_ORIGIN + "/enrich", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await resp.json();
-    state.lastEnrichResp = data;
-    if (!resp.ok) {
-      throw new Error(data && data.error ? data.error : "Gateway returned HTTP " + resp.status);
-    }
-
-    const enrichedList = Array.isArray(data.results) ? data.results : [];
-    const byId = new Map(enrichedList.map((ef) => [String(ef.id), ef]));
-
-    let withZ = 0;
-    let outsideCount = 0;
-    for (const f of state.features) {
-      const ef = byId.get(f.id);
-      if (ef) {
-        const hM = ef.anchor && typeof ef.anchor.h_m === "number" && Number.isFinite(ef.anchor.h_m) ? ef.anchor.h_m : null;
-        if (hM !== null) {
-          f.z = hM;
-          f.z_source = (ef.provenance && ef.provenance.vertical_datum) || "usgs_3dep";
-          f.coverage_status = "full";
-        } else {
-          f.coverage_status = "outside_coverage";
-        }
-      }
-      if (f.z !== null && Number.isFinite(f.z)) withZ++;
-      else if (f.coverage_status === "outside_coverage") outsideCount++;
-    }
-
-    const zs = state.features.map((f) => f.z).filter((z) => z !== null && Number.isFinite(z));
-    if (zs.length) {
-      const minM = Math.min(...zs), maxM = Math.max(...zs);
-      factElevation.textContent =
-        Math.round(minM * 3.28084) + "–" + Math.round(maxM * 3.28084) + " ft (" + minM.toFixed(1) + "–" + maxM.toFixed(1) + " m)";
-      factElevationSub.textContent = withZ + " of " + state.features.length + " points have elevation";
-    } else {
-      factElevation.textContent = "Unavailable outside US 3DEP coverage";
-      factElevationSub.textContent = "Honest null — no elevation fabricated";
-    }
-
-    factFlood.textContent = "Pin-level layer";
-    factFloodSub.textContent = "Click any spot on the map for FEMA flood zone";
-    factSoil.textContent = "Pin-level layer";
-    factSoilSub.textContent = "Click any spot on the map for USDA soil units";
-    factNearby.textContent = state.features.length + " features loaded";
-    factNearbySub.textContent =
-      parsed.features.length > WORKER_ENRICH_BATCH_CAP
-        ? "First " + WORKER_ENRICH_BATCH_CAP + " live-enriched; all " + state.features.length + " exportable"
-        : "Parsed locally in browser (" + parsed.format.toUpperCase() + ")";
-
-    const overallCov = data.autonomy ? data.autonomy.coverage_status : (withZ > 0 ? "full" : "outside_coverage");
-    setCoverageBadge(overallCov);
-    plainSummaryEl.textContent =
-      parsed.features.length > WORKER_ENRICH_BATCH_CAP
-        ? "Loaded all " + state.features.length + " features locally and enriched the first " + WORKER_ENRICH_BATCH_CAP + " via live USGS 3DEP. Export 3D GeoJSON, CSV with Z, or PNG anytime."
-        : outsideCount > 0 && withZ === 0
-          ? "Loaded " + state.features.length + " features. Coordinates are outside US 3DEP elevation coverage, so elevation is left honestly blank."
-          : "Loaded and enriched " + state.features.length + " features. Switch to 3D View to orbit or export immediately.";
-
-    showBanner(parsed.truncated ? "warn" : "", parsed.truncated ? "File had more than 500 features; displaying the first 500." : "");
-    updateMapMarkers(state.features);
-    viewer3d.setFeatures(state.features);
-    renderFeatureList(state.features);
-    updateDevDrawer();
-  } catch (err) {
-    setCoverageBadge("partial");
-    plainSummaryEl.textContent = "Parsed all " + state.features.length + " features locally, but live elevation enrichment failed (" + (err && err.message ? err.message : "timeout") + "). You can still view in 2D/3D and export.";
-    showBanner("warn", plainSummaryEl.textContent);
-    updateDevDrawer();
-  }
-}
-
-function downloadBlob(filename, content, mime) {
-  const blob = new Blob([content], { type: mime });
+function downloadBlob(filename, text, mime) {
+  const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -429,88 +158,929 @@ function downloadBlob(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function wireEvents() {
-  document.querySelectorAll("[data-sample]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const s = SAMPLES[btn.getAttribute("data-sample")];
-      if (s) querySinglePin(s.lat, s.lon, s.name);
-    });
-  });
-
-  el("coordForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    querySinglePin(Number(latInput.value), Number(lonInput.value), "Custom Coordinates");
-  });
-
-  const tab2d = el("tab2d"), tab3d = el("tab3d");
-  const map2d = el("map2d"), view3dWrap = el("view3d-wrap");
-  tab2d.addEventListener("click", () => {
-    tab2d.classList.add("active"); tab3d.classList.remove("active");
-    map2d.classList.remove("hidden"); view3dWrap.classList.remove("active");
-    if (map) setTimeout(() => map.invalidateSize(), 60);
-  });
-  tab3d.addEventListener("click", () => {
-    tab3d.classList.add("active"); tab2d.classList.remove("active");
-    map2d.classList.add("hidden"); view3dWrap.classList.add("active");
-    viewer3d.render();
-  });
-
-  el("zScale").addEventListener("input", (e) => viewer3d.setExaggeration(e.target.value));
-  el("reset3d").addEventListener("click", () => viewer3d.resetView());
-
-  const dropzone = el("dropzone"), fileInput = el("fileInput");
-  el("pickFileBtn").addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", (e) => {
-    if (e.target.files && e.target.files[0]) handleUploadedFile(e.target.files[0]);
-    e.target.value = "";
-  });
-  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
-  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
-  dropzone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    dropzone.classList.remove("drag-over");
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) handleUploadedFile(e.dataTransfer.files[0]);
-  });
-
-  el("exp3dGeoJson").addEventListener("click", () => {
-    if (!state.features.length) return;
-    downloadBlob("tilbit-export-3d.geojson", JSON.stringify(to3DGeoJSON(state.features), null, 2) + "\n", "application/geo+json");
-  });
-  el("exp2dGeoJson").addEventListener("click", () => {
-    if (!state.features.length) return;
-    downloadBlob("tilbit-export-2d.geojson", JSON.stringify(to2DGeoJSON(state.features), null, 2) + "\n", "application/geo+json");
-  });
-  el("expCsv").addEventListener("click", () => {
-    if (!state.features.length) return;
-    downloadBlob("tilbit-export-with-z.csv", toCsvWithZ(state.features), "text/csv;charset=utf-8");
-  });
-  el("expPng").addEventListener("click", () => {
-    const dataUrl = viewer3d.exportPngDataUrl();
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = "tilbit-3d-snapshot.png";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  });
-
-  const wireCopy = (btnId, srcId) => {
-    el(btnId).addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(el(srcId).textContent);
-        const orig = el(btnId).textContent;
-        el(btnId).textContent = "Copied!";
-        setTimeout(() => { el(btnId).textContent = orig; }, 1400);
-      } catch {
-        showBanner("info", "Select and copy the snippet directly from the drawer.");
-      }
-    });
-  };
-  wireCopy("copyCurlBtn", "devCurl");
-  wireCopy("copyEnrichBtn", "devEnrich");
-  wireCopy("copyMcpBtn", "devMcpUrl");
+// Create a small circular polygon around (lon, lat) for 3D fill-extrusion pillars
+function makeCirclePolygon(lon, lat, radiusM = 14, steps = 20) {
+  const dLat = radiusM / 111320;
+  const dLon = radiusM / (111320 * Math.max(0.15, Math.cos((lat * Math.PI) / 180)));
+  const ring = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    ring.push([lon + Math.cos(a) * dLon, lat + Math.sin(a) * dLat]);
+  }
+  return [ring];
 }
 
-initMap();
-wireEvents();
-querySinglePin(SAMPLES.seattle.lat, SAMPLES.seattle.lon, SAMPLES.seattle.name);
+// --- Micro-Nudge Discovery Cue ---
+function updateNudge() {
+  if (!state.tried.slider) {
+    el.nudgeText.textContent = "Drag the height slider — watch 2D GPS freeze while Tilbit moves in 3D";
+  } else if (!state.tried.tap) {
+    el.nudgeText.textContent = "Tap anywhere on Earth to drop a new 3D address";
+  } else if (!state.tried.compare) {
+    el.nudgeText.textContent = "Tap Compare 2nd Pin to measure true 3D distance vs. flat 2D";
+  } else if (!state.tried.spotOrSearch) {
+    el.nudgeText.textContent = "Try My 3D Spot or search your hometown above";
+  } else {
+    el.nudgePill.style.opacity = "0";
+    setTimeout(() => el.nudgePill.classList.add("hidden"), 350);
+    return;
+  }
+  el.nudgePill.classList.remove("hidden");
+  el.nudgePill.style.opacity = "1";
+}
+
+// --- Address Computation & Card Render ---
+let pulseTimer = null;
+function pulse2DCollision() {
+  el.box2d.classList.add("pulse");
+  el.badge2dCollision.textContent = "FROZEN · 2D COLLISION";
+  if (pulseTimer) clearTimeout(pulseTimer);
+  pulseTimer = setTimeout(() => el.box2d.classList.remove("pulse"), 700);
+}
+
+async function refreshMachineView() {
+  if (!state.pinA.addr) return;
+  const env = buildClientEnvelope(state.pinA.addr, state.pinA.verification, state.pinA.name);
+  if (!env.provenance.content_sha256 && globalThis.crypto?.subtle) {
+    try {
+      env.provenance.content_sha256 = await canonicalSha256Hex(env.anchor);
+    } catch (_e) {
+      // ignore if crypto.subtle unavailable on insecure context
+    }
+  }
+  el.machineJson.textContent = JSON.stringify(env, null, 2);
+}
+
+function renderAddressCard({ pulse2d = false } = {}) {
+  const p = state.pinA;
+  p.addr = buildTilbitAddress(p.lon, p.lat, p.groundM, p.aglM);
+  const a = p.addr;
+
+  el.spotTitle.textContent = p.name;
+  const ft = (a.absElevationM * 3.28084).toFixed(0);
+  el.spotElevSummary.textContent =
+    "Ground " + a.groundM.toFixed(1) + " m · Pin " + a.absElevationM.toFixed(1) + " m ASL (" + ft + " ft)";
+
+  el.valLatLon.textContent = a.lat.toFixed(6) + ", " + a.lon.toFixed(6);
+  el.valMorton.textContent = a.mortonShort;
+  el.valMorton.title = a.morton114;
+  el.valEcef.textContent =
+    "X " + a.ecef[0].toFixed(3) + " · Y " + a.ecef[1].toFixed(3) + " · Z " + a.ecef[2].toFixed(3) + " m";
+
+  el.valBand.textContent = a.verticalBand;
+  el.valAltReadout.textContent = fmtSignedM(a.aglM) + " AGL · " + a.absElevationM.toFixed(1) + " m ASL";
+  el.aglSlider.value = String(Math.max(-20, Math.min(250, Math.round(a.aglM))));
+
+  for (const chip of el.presetChips) {
+    const val = Number(chip.dataset.agl);
+    chip.classList.toggle("active", Math.abs(val - a.aglM) < 0.5);
+  }
+
+  if (pulse2d) pulse2DCollision();
+
+  if (state.compareMode) renderComparePanel();
+  if (state.machineView) refreshMachineView();
+  syncMapOverlays();
+}
+
+function renderComparePanel() {
+  el.comparePanel.classList.remove("hidden");
+  if (!state.pinB || !state.pinA.addr) {
+    el.comparePrompt.classList.remove("hidden");
+    el.compareMetrics.classList.add("hidden");
+    el.compareMortons.classList.add("hidden");
+    return;
+  }
+  state.pinB.addr = buildTilbitAddress(state.pinB.lon, state.pinB.lat, state.pinB.groundM, state.pinB.aglM);
+  const cmp = compareTwo3DSpots(state.pinA.addr, state.pinB.addr);
+  el.comparePrompt.classList.add("hidden");
+  el.compareMetrics.classList.remove("hidden");
+  el.compareMortons.classList.remove("hidden");
+
+  el.cmp3d.textContent = fmtDist(cmp.distance3DM);
+  el.cmp2d.textContent = cmp.same2DPin ? "0.00 m (Collides!)" : fmtDist(cmp.distance2DM);
+  el.cmpDh.textContent = fmtSignedM(cmp.deltaHM);
+  el.cmpSlope.textContent = !Number.isFinite(cmp.slopePct)
+    ? "Vertical (90°)"
+    : cmp.slopePct.toFixed(1) + "% (" + cmp.slopeDeg.toFixed(1) + "°)";
+
+  el.compareMortons.replaceChildren();
+  const rowA = document.createElement("div");
+  rowA.textContent = "A (" + fmtSignedM(state.pinA.aglM) + "): " + state.pinA.addr.morton114;
+  const rowB = document.createElement("div");
+  rowB.textContent = "B (" + fmtSignedM(state.pinB.aglM) + "): " + state.pinB.addr.morton114;
+  el.compareMortons.append(rowA, rowB);
+}
+
+function renderElevationSparkline(profile) {
+  const valid = profile.filter((pt) => typeof pt.z === "number" && Number.isFinite(pt.z));
+  if (valid.length < 2) {
+    el.profileWrap.classList.add("hidden");
+    return;
+  }
+  el.profileWrap.classList.remove("hidden");
+  const w = 320;
+  const h = 56;
+  const pad = 5;
+  const minZ = Math.min(...valid.map((p) => p.z));
+  const maxZ = Math.max(...valid.map((p) => p.z));
+  const spanZ = Math.max(1, maxZ - minZ);
+  const maxD = Math.max(1, valid[valid.length - 1].distM);
+
+  const pts = valid.map((p) => {
+    const x = pad + (p.distM / maxD) * (w - pad * 2);
+    const y = h - pad - ((p.z - minZ) / spanZ) * (h - pad * 2);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  });
+
+  const ns = "http://www.w3.org/2000/svg";
+  el.profileSvg.replaceChildren();
+
+  const area = document.createElementNS(ns, "polygon");
+  area.setAttribute(
+    "points",
+    pad + "," + (h - pad) + " " + pts.join(" ") + " " + (w - pad) + "," + (h - pad)
+  );
+  area.setAttribute("fill", "rgba(34, 211, 238, 0.18)");
+
+  const line = document.createElementNS(ns, "polyline");
+  line.setAttribute("points", pts.join(" "));
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "#22d3ee");
+  line.setAttribute("stroke-width", "2");
+
+  el.profileSvg.append(area, line);
+}
+
+function renderDatasetPanel() {
+  if (!state.dataset) {
+    el.datasetPanel.classList.add("hidden");
+    return;
+  }
+  const ds = state.dataset;
+  el.datasetPanel.classList.remove("hidden");
+  el.datasetTitle.textContent = ds.title;
+  el.datasetLiftBadge.textContent = ds.liftInfo || "Global 3D terrain lift active";
+
+  const m = computeDatasetMetrics(ds.features, ds.polygonRing || null);
+  el.datasetMetrics.replaceChildren();
+
+  const cells = [
+    { label: "Features", val: String(m.count) },
+    { label: "Elev Range", val: m.minZ !== null ? m.minZ.toFixed(0) + " – " + m.maxZ.toFixed(0) + " m" : "—" },
+    { label: "3D Path Dist", val: m.dist3DM > 0 ? fmtDist(m.dist3DM) + " (+" + m.elevGainM.toFixed(0) + "m)" : "—" },
+  ];
+  if (m.areaSqM > 10) {
+    cells.push({ label: "Parcel Area", val: m.areaAcres.toFixed(1) + " ac (" + m.areaHa.toFixed(1) + " ha)" });
+  } else {
+    cells.push({ label: "2D vs 3D Δ", val: "+" + Math.max(0, m.dist3DM - m.dist2DM).toFixed(1) + " m" });
+  }
+
+  for (const c of cells) {
+    const div = document.createElement("div");
+    div.className = "metric-cell";
+    const lbl = document.createElement("span");
+    lbl.className = "m-label";
+    lbl.textContent = c.label;
+    const val = document.createElement("span");
+    val.className = "m-val";
+    val.textContent = c.val;
+    div.append(lbl, val);
+    el.datasetMetrics.appendChild(div);
+  }
+
+  renderElevationSparkline(m.profile);
+}
+
+// --- MapLibre GL JS 3D Map Setup ---
+function buildMapStyle() {
+  return {
+    version: 8,
+    sources: {
+      "esri-sat": {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256,
+        maxzoom: 18,
+        attribution: "Esri World Imagery",
+      },
+      "esri-ref": {
+        type: "raster",
+        tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256,
+        maxzoom: 18,
+      },
+      "carto-map": {
+        type: "raster",
+        tiles: ["https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "CARTO / OpenStreetMap",
+      },
+      "terrain-dem": {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 14,
+      },
+    },
+    layers: [
+      { id: "layer-sat", type: "raster", source: "esri-sat", layout: { visibility: "visible" } },
+      { id: "layer-ref", type: "raster", source: "esri-ref", layout: { visibility: "none" } },
+      { id: "layer-map", type: "raster", source: "carto-map", layout: { visibility: "none" } },
+    ],
+    terrain: {
+      source: "terrain-dem",
+      exaggeration: 1.45,
+    },
+    sky: {
+      "sky-color": "#0b192c",
+      "horizon-color": "#1e3a5f",
+      "sky-horizon-blend": 0.45,
+    },
+  };
+}
+
+function initVectorLayers(map) {
+  const emptyFc = { type: "FeatureCollection", features: [] };
+
+  map.addSource("tilbit-pillars", { type: "geojson", data: emptyFc });
+  map.addSource("tilbit-points", { type: "geojson", data: emptyFc });
+  map.addSource("tilbit-lines", { type: "geojson", data: emptyFc });
+  map.addSource("tilbit-polygons", { type: "geojson", data: emptyFc });
+
+  map.addLayer({
+    id: "tilbit-polygon-fill",
+    type: "fill",
+    source: "tilbit-polygons",
+    paint: {
+      "fill-color": "#22d3ee",
+      "fill-opacity": 0.16,
+    },
+  });
+
+  map.addLayer({
+    id: "tilbit-polygon-outline",
+    type: "line",
+    source: "tilbit-polygons",
+    paint: {
+      "line-color": "#22d3ee",
+      "line-width": 2.2,
+    },
+  });
+
+  map.addLayer({
+    id: "tilbit-path-line",
+    type: "line",
+    source: "tilbit-lines",
+    paint: {
+      "line-color": ["coalesce", ["get", "color"], "#22d3ee"],
+      "line-width": 3,
+      "line-opacity": 0.92,
+    },
+  });
+
+  map.addLayer({
+    id: "tilbit-3d-pillars",
+    type: "fill-extrusion",
+    source: "tilbit-pillars",
+    paint: {
+      "fill-extrusion-color": ["coalesce", ["get", "color"], "#22d3ee"],
+      "fill-extrusion-height": ["coalesce", ["get", "height"], 12],
+      "fill-extrusion-base": ["coalesce", ["get", "base"], 0],
+      "fill-extrusion-opacity": ["coalesce", ["get", "opacity"], 0.85],
+    },
+  });
+
+  map.addLayer({
+    id: "tilbit-pin-circles",
+    type: "circle",
+    source: "tilbit-points",
+    paint: {
+      "circle-radius": ["coalesce", ["get", "radius"], 6],
+      "circle-color": ["coalesce", ["get", "color"], "#22d3ee"],
+      "circle-stroke-color": "#04131c",
+      "circle-stroke-width": 2,
+    },
+  });
+}
+
+function syncMapOverlays() {
+  if (!state.map || !state.mapReady) return;
+
+  const pillars = [];
+  const points = [];
+  const lines = [];
+  const polygons = [];
+
+  // Pin A 3D vertical address pillar
+  const pA = state.pinA;
+  const hA = Math.max(4, pA.aglM > 0 ? pA.aglM : 6);
+  const colorA = pA.aglM < 0 ? "#fbbf24" : "#22d3ee";
+  pillars.push({
+    type: "Feature",
+    geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 9) },
+    properties: { height: hA, base: 0, color: colorA, opacity: 0.88 },
+  });
+  // Top beacon cap
+  if (pA.aglM > 4) {
+    pillars.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pA.lon, pA.lat, 18) },
+      properties: { height: hA + 5, base: hA, color: "#67e8f9", opacity: 0.95 },
+    });
+  }
+  points.push({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [pA.lon, pA.lat] },
+    properties: { color: colorA, radius: 7 },
+  });
+
+  // Vertical Stack demo: show all 4 tiered discs on the same 2D pin
+  if (state.activeDemo === "vertical_stack") {
+    for (const lvl of DEMO_VERTICAL_STACK.levels) {
+      if (lvl.agl <= 0) continue;
+      pillars.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: makeCirclePolygon(DEMO_VERTICAL_STACK.lon, DEMO_VERTICAL_STACK.lat, 24) },
+        properties: { height: lvl.agl + 4, base: lvl.agl, color: "#38bdf8", opacity: 0.55 },
+      });
+    }
+  }
+
+  // Pin B (Compare mode)
+  if (state.compareMode && state.pinB) {
+    const pB = state.pinB;
+    const hB = Math.max(4, pB.aglM > 0 ? pB.aglM : 6);
+    pillars.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: makeCirclePolygon(pB.lon, pB.lat, 9) },
+      properties: { height: hB, base: 0, color: "#fbbf24", opacity: 0.85 },
+    });
+    points.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [pB.lon, pB.lat] },
+      properties: { color: "#fbbf24", radius: 7 },
+    });
+    lines.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: [[pA.lon, pA.lat], [pB.lon, pB.lat]] },
+      properties: { color: "#fbbf24" },
+    });
+  }
+
+  // Dataset overlays (Canyon trail, Drone field, uploaded files)
+  if (state.dataset) {
+    const feats = state.dataset.features;
+    if (state.dataset.polygonRing && state.dataset.polygonRing.length >= 3) {
+      polygons.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [state.dataset.polygonRing] },
+        properties: {},
+      });
+    }
+    if (feats.length >= 2) {
+      lines.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: feats.map((f) => [f.lon, f.lat]) },
+        properties: { color: "#34d399" },
+      });
+    }
+    const step = Math.max(1, Math.floor(feats.length / 200));
+    for (let i = 0; i < feats.length; i += step) {
+      const f = feats[i];
+      points.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [f.lon, f.lat] },
+        properties: { color: "#34d399", radius: 4 },
+      });
+      if (f.aglOffsetM && f.aglOffsetM > 0) {
+        pillars.push({
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: makeCirclePolygon(f.lon, f.lat, 5, 10) },
+          properties: { height: f.aglOffsetM, base: 0, color: "#34d399", opacity: 0.65 },
+        });
+      }
+    }
+  }
+
+  state.map.getSource("tilbit-pillars")?.setData({ type: "FeatureCollection", features: pillars });
+  state.map.getSource("tilbit-points")?.setData({ type: "FeatureCollection", features: points });
+  state.map.getSource("tilbit-lines")?.setData({ type: "FeatureCollection", features: lines });
+  state.map.getSource("tilbit-polygons")?.setData({ type: "FeatureCollection", features: polygons });
+}
+
+// --- Elevation Fetch & Pin Placement ---
+async function placePinA(lon, lat, { name = "Pinned 3D Spot", aglM = state.pinA.aglM, fly = false, camera = null } = {}) {
+  state.pinA.lon = lon;
+  state.pinA.lat = lat;
+  state.pinA.name = name;
+  state.pinA.aglM = aglM;
+  state.pinA.verification = null;
+  el.workerStatus.textContent = "Global Terrarium DEM";
+
+  if (fly && state.map) {
+    state.map.flyTo({
+      center: [lon, lat],
+      zoom: camera?.zoom ?? Math.max(state.map.getZoom(), 15),
+      pitch: camera?.pitch ?? 60,
+      bearing: camera?.bearing ?? state.map.getBearing(),
+      duration: 1200,
+    });
+  }
+
+  renderAddressCard();
+  try {
+    const res = await terrarium.getElevation(lon, lat);
+    state.pinA.groundM = res.elevationM;
+    el.workerStatus.textContent = "Terrarium tile · " + res.elapsedMs + " ms";
+    renderAddressCard();
+  } catch (_err) {
+    el.workerStatus.textContent = "Elevation tile unavailable";
+  }
+}
+
+async function placePinB(lon, lat, { name = "Compare Pin B", aglM = 0 } = {}) {
+  state.pinB = { name, lon, lat, groundM: state.pinA.groundM, aglM, addr: null };
+  renderComparePanel();
+  syncMapOverlays();
+  try {
+    const res = await terrarium.getElevation(lon, lat);
+    state.pinB.groundM = res.elevationM;
+    renderComparePanel();
+    syncMapOverlays();
+  } catch (_err) {
+    // keep fallback groundM
+  }
+}
+
+// --- Live Worker US 3DEP Verification ---
+async function verifyPinWithWorker() {
+  const p = state.pinA;
+  el.btnVerify3dep.disabled = true;
+  el.workerStatus.textContent = "Querying Tilbit v0.4.0 Worker…";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ENRICH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(WORKER_BASE + "/enrich", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        layers: ["elevation"],
+        detail: "compact",
+        input: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+              properties: { name: p.name },
+            },
+          ],
+        },
+      }),
+    });
+    const data = await resp.json();
+    const first = data.items?.[0] ?? data.results?.[0];
+    const elev = first?.h_m ?? first?.elevation?.elevation_m ?? first?.anchor?.h_m ?? null;
+    const cov = data.autonomy?.coverage_status || first?.coverage_status || "unknown";
+    if (resp.ok && typeof elev === "number" && Number.isFinite(elev)) {
+      state.pinA.groundM = elev;
+      state.pinA.verification = {
+        verified: true,
+        worker: WORKER_BASE,
+        elevation_3dep_m: elev,
+        coverage_status: cov,
+        content_sha256: data.content_sha256 || first?.provenance?.content_sha256 || null,
+      };
+      el.workerStatus.textContent = "✓ US 3DEP Verified (" + elev.toFixed(2) + " m)";
+      showToast("Verified against live Tilbit US 3DEP Worker");
+      renderAddressCard();
+    } else {
+      el.workerStatus.textContent = "Outside US 3DEP — using Global Terrarium";
+      showToast("Outside US 3DEP coverage — global Terrarium elevation kept");
+    }
+  } catch (_err) {
+    el.workerStatus.textContent = "Worker timeout — using Global Terrarium";
+    showToast("Live Worker unreachable — client 3D math still active");
+  } finally {
+    clearTimeout(timer);
+    el.btnVerify3dep.disabled = false;
+  }
+}
+
+// --- Showcase Demos ---
+async function runDemo(demoId) {
+  state.activeDemo = demoId;
+  for (const pill of el.demoPills) {
+    pill.classList.toggle("active", pill.dataset.demo === demoId);
+  }
+
+  if (demoId === "vertical_stack") {
+    state.dataset = null;
+    renderDatasetPanel();
+    state.compareMode = true;
+    el.btnCompare.classList.add("active");
+    el.btnCompare.setAttribute("aria-pressed", "true");
+    state.tried.compare = true;
+    updateNudge();
+
+    await placePinA(DEMO_VERTICAL_STACK.lon, DEMO_VERTICAL_STACK.lat, {
+      name: "Golden Gate · Waterline",
+      aglM: 0,
+      fly: true,
+      camera: DEMO_VERTICAL_STACK.camera,
+    });
+    await placePinB(DEMO_VERTICAL_STACK.lon, DEMO_VERTICAL_STACK.lat, {
+      name: "Golden Gate · Tower Spire",
+      aglM: 227,
+    });
+    showToast("Same 2D pin: 0.00 m in 2D GPS vs 227.00 m in Tilbit 3D");
+    return;
+  }
+
+  if (demoId === "canyon_lift") {
+    state.compareMode = false;
+    state.pinB = null;
+    el.btnCompare.classList.remove("active");
+    el.comparePanel.classList.add("hidden");
+
+    const features = DEMO_CANYON_LIFT.getFeatures();
+    const lift = await terrarium.liftFeatures(features, { overwriteExisting: true });
+    state.dataset = {
+      title: DEMO_CANYON_LIFT.title,
+      features,
+      polygonRing: null,
+      liftInfo:
+        "Lifted " + lift.liftedCount + " pts from " + lift.tileCount + " terrain tile(s) in " + lift.elapsedMs + " ms (global, no cap)",
+    };
+    const mid = features[Math.floor(features.length / 2)];
+    await placePinA(mid.lon, mid.lat, {
+      name: "Bright Angel Ridge",
+      aglM: 0,
+      fly: true,
+      camera: DEMO_CANYON_LIFT.camera,
+    });
+    renderDatasetPanel();
+    syncMapOverlays();
+    showToast("Lifted " + lift.liftedCount + " flat 2D points into 3D in " + lift.elapsedMs + " ms");
+    return;
+  }
+
+  if (demoId === "drone_field") {
+    state.compareMode = false;
+    state.pinB = null;
+    el.btnCompare.classList.remove("active");
+    el.comparePanel.classList.add("hidden");
+
+    const { parcel, features } = DEMO_DRONE_FIELD.getData();
+    const lift = await terrarium.liftFeatures(features, { overwriteExisting: true });
+    state.dataset = {
+      title: DEMO_DRONE_FIELD.title,
+      features,
+      polygonRing: parcel,
+      liftInfo:
+        "Lifted " + lift.liftedCount + " flight waypoints (+15m AGL) from " + lift.tileCount + " tile in " + lift.elapsedMs + " ms",
+    };
+    const mid = features[Math.floor(features.length / 2)];
+    await placePinA(mid.lon, mid.lat, {
+      name: "Drone Pass · 15m AGL",
+      aglM: 15,
+      fly: true,
+      camera: DEMO_DRONE_FIELD.camera,
+    });
+    renderDatasetPanel();
+    syncMapOverlays();
+    showToast("80-acre field + 15 m AGL 3D flight corridor loaded");
+  }
+}
+
+// --- File Upload / Drop Handler (Global, Zero 15-Feature Cap) ---
+async function handleSpatialFile(file) {
+  try {
+    const text = await file.text();
+    const parsed = detectAndParseSpatialFile(file.name, text, file.size);
+    const lift = await terrarium.liftFeatures(parsed.features, { overwriteExisting: false });
+    state.activeDemo = null;
+    for (const pill of el.demoPills) pill.classList.remove("active");
+
+    state.dataset = {
+      title: file.name,
+      features: parsed.features,
+      polygonRing: null,
+      liftInfo:
+        lift.liftedCount > 0
+          ? "Lifted " + lift.liftedCount + " pts from " + lift.tileCount + " terrain tile(s) in " + lift.elapsedMs + " ms (global, no cap)"
+          : "Loaded " + parsed.features.length + " 3D features (" + parsed.format.toUpperCase() + ")",
+    };
+
+    const first = parsed.features[0];
+    await placePinA(first.lon, first.lat, {
+      name: first.name || file.name,
+      aglM: 0,
+      fly: true,
+      camera: { zoom: 14.5, pitch: 58 },
+    });
+    renderDatasetPanel();
+    syncMapOverlays();
+    showToast("Loaded " + parsed.features.length + " features from " + file.name);
+  } catch (err) {
+    showToast(err?.message || "Could not parse spatial file", 3600);
+  }
+}
+
+// --- Search (Nominatim OSM) & Geolocation ("My 3D Spot") ---
+async function flyToSearchQuery(q) {
+  const query = q.trim();
+  if (!query) return;
+  state.tried.spotOrSearch = true;
+  updateNudge();
+  try {
+    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(query);
+    const resp = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!resp.ok) throw new Error("Search HTTP " + resp.status);
+    const items = await resp.json();
+    if (!items.length) {
+      showToast('No place found for "' + query + '"');
+      return;
+    }
+    const hit = items[0];
+    const lat = Number(hit.lat);
+    const lon = Number(hit.lon);
+    const shortName = String(hit.display_name || query).split(",").slice(0, 2).join(",");
+    await placePinA(lon, lat, {
+      name: shortName,
+      aglM: state.pinA.aglM,
+      fly: true,
+      camera: { zoom: 15.6, pitch: 60 },
+    });
+    showToast("Flew to " + shortName);
+  } catch (_err) {
+    showToast("Location search unavailable right now");
+  }
+}
+
+function flyToMySpot() {
+  state.tried.spotOrSearch = true;
+  updateNudge();
+  if (!navigator.geolocation) {
+    showToast("Browser geolocation not available — try searching your city");
+    return;
+  }
+  showToast("Finding your 3D spot…");
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      await placePinA(longitude, latitude, {
+        name: "My 3D Spot",
+        aglM: 10,
+        fly: true,
+        camera: { zoom: 16.5, pitch: 62 },
+      });
+      showToast("Drag the height slider to test basement, roof & drone heights here");
+    },
+    () => {
+      showToast("Location permission denied — type any place in Fly anywhere…", 3200);
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+// --- Event Wiring ---
+function wireEvents() {
+  // Slider & presets
+  el.aglSlider.addEventListener("input", () => {
+    state.pinA.aglM = Number(el.aglSlider.value);
+    if (!state.tried.slider) {
+      state.tried.slider = true;
+      updateNudge();
+    }
+    renderAddressCard({ pulse2d: true });
+  });
+
+  for (const chip of el.presetChips) {
+    chip.addEventListener("click", () => {
+      state.pinA.aglM = Number(chip.dataset.agl);
+      if (!state.tried.slider) {
+        state.tried.slider = true;
+        updateNudge();
+      }
+      renderAddressCard({ pulse2d: true });
+    });
+  }
+
+  // Mobile sheet collapse/expand
+  el.cardToggle.addEventListener("click", () => {
+    const collapsed = el.addressCard.classList.toggle("collapsed");
+    el.cardToggle.setAttribute("aria-expanded", String(!collapsed));
+  });
+
+  // View tabs (3D Proof vs Machines)
+  el.tabHuman.addEventListener("click", () => {
+    state.machineView = false;
+    el.tabHuman.classList.add("active");
+    el.tabHuman.setAttribute("aria-selected", "true");
+    el.tabMachine.classList.remove("active");
+    el.tabMachine.setAttribute("aria-selected", "false");
+    el.paneHuman.classList.remove("hidden");
+    el.paneMachine.classList.add("hidden");
+  });
+
+  el.tabMachine.addEventListener("click", () => {
+    state.machineView = true;
+    el.tabMachine.classList.add("active");
+    el.tabMachine.setAttribute("aria-selected", "true");
+    el.tabHuman.classList.remove("active");
+    el.tabHuman.setAttribute("aria-selected", "false");
+    el.paneMachine.classList.remove("hidden");
+    el.paneHuman.classList.add("hidden");
+    refreshMachineView();
+  });
+
+  // Demos
+  for (const pill of el.demoPills) {
+    pill.addEventListener("click", () => runDemo(pill.dataset.demo));
+  }
+
+  // Compare 2nd Pin toggle
+  el.btnCompare.addEventListener("click", () => {
+    state.compareMode = !state.compareMode;
+    el.btnCompare.classList.toggle("active", state.compareMode);
+    el.btnCompare.setAttribute("aria-pressed", String(state.compareMode));
+    if (state.compareMode) {
+      state.tried.compare = true;
+      updateNudge();
+      renderComparePanel();
+      showToast("Tap a 2nd spot on the map to measure true 3D distance");
+    } else {
+      state.pinB = null;
+      el.comparePanel.classList.add("hidden");
+      syncMapOverlays();
+    }
+  });
+
+  el.btnCompareSame2d.addEventListener("click", () => {
+    const contrastAgl = state.pinA.aglM >= 40 ? 0 : 90;
+    placePinB(state.pinA.lon, state.pinA.lat, { name: "Stacked Pin B", aglM: contrastAgl });
+    showToast("Stacked Pin B at exact same 2D lat/lon (" + fmtSignedM(contrastAgl) + ")");
+  });
+
+  el.btnCompareClose.addEventListener("click", () => {
+    state.compareMode = false;
+    state.pinB = null;
+    el.btnCompare.classList.remove("active");
+    el.btnCompare.setAttribute("aria-pressed", "false");
+    el.comparePanel.classList.add("hidden");
+    syncMapOverlays();
+  });
+
+  // Basemap toggle
+  el.btnBasemap.addEventListener("click", () => {
+    const next = state.basemap === "sat" ? "hybrid" : state.basemap === "hybrid" ? "map" : "sat";
+    state.basemap = next;
+    el.btnBasemap.textContent = next === "sat" ? "Sat" : next === "hybrid" ? "Hybrid" : "Map";
+    if (!state.map || !state.mapReady) return;
+    state.map.setLayoutProperty("layer-sat", "visibility", next === "map" ? "none" : "visible");
+    state.map.setLayoutProperty("layer-ref", "visibility", next === "hybrid" ? "visible" : "none");
+    state.map.setLayoutProperty("layer-map", "visibility", next === "map" ? "visible" : "none");
+  });
+
+  // Search & My Spot
+  el.searchForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    flyToSearchQuery(el.searchInput.value);
+  });
+  el.btnMySpot.addEventListener("click", flyToMySpot);
+
+  // Copy & Share
+  el.btnCopyMorton.addEventListener("click", () => {
+    if (state.pinA.addr) copyText(state.pinA.addr.morton114, "Copied 114-bit Morton address");
+  });
+  el.btnCopyMcp.addEventListener("click", () => {
+    copyText(el.mcpUrl.textContent.trim(), "Copied Remote MCP endpoint");
+  });
+  el.btnShareLink.addEventListener("click", () => {
+    const hash = encodeShareHash({
+      lat: state.pinA.lat,
+      lon: state.pinA.lon,
+      agl: state.pinA.aglM,
+      pitch: state.map ? state.map.getPitch() : 60,
+      bearing: state.map ? state.map.getBearing() : -25,
+      zoom: state.map ? state.map.getZoom() : 15.3,
+    });
+    const url = window.location.origin + window.location.pathname + hash;
+    try {
+      window.history.replaceState(null, "", hash);
+    } catch (_e) {
+      // ignore
+    }
+    copyText(url, "Copied shareable 3D fly-to link");
+  });
+  el.btnVerify3dep.addEventListener("click", verifyPinWithWorker);
+
+  // File input & Drag-and-drop
+  el.fileInput.addEventListener("change", () => {
+    const f = el.fileInput.files?.[0];
+    if (f) handleSpatialFile(f);
+    el.fileInput.value = "";
+  });
+
+  window.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    el.dropOverlay.classList.remove("hidden");
+  });
+  window.addEventListener("dragleave", (e) => {
+    if (e.relatedTarget === null) el.dropOverlay.classList.add("hidden");
+  });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.dropOverlay.classList.add("hidden");
+    const f = e.dataTransfer?.files?.[0];
+    if (f) handleSpatialFile(f);
+  });
+
+  // Dataset export & clear
+  el.btnExportGeojson.addEventListener("click", () => {
+    if (!state.dataset) return;
+    const gj = toTilbit3DGeoJSON(state.dataset.features, buildTilbitAddress);
+    downloadBlob("tilbit-3d-export.geojson", JSON.stringify(gj, null, 2), "application/geo+json");
+    showToast("Downloaded 3D GeoJSON with ECEF + Morton-114");
+  });
+  el.btnExportCsv.addEventListener("click", () => {
+    if (!state.dataset) return;
+    const csv = toTilbitCsv(state.dataset.features, buildTilbitAddress);
+    downloadBlob("tilbit-3d-export.csv", csv, "text/csv");
+    showToast("Downloaded CSV with ECEF + Morton-114");
+  });
+  el.btnDatasetClear.addEventListener("click", () => {
+    state.dataset = null;
+    state.activeDemo = null;
+    for (const pill of el.demoPills) pill.classList.remove("active");
+    renderDatasetPanel();
+    syncMapOverlays();
+  });
+}
+
+// --- Boot ---
+function boot() {
+  wireEvents();
+
+  // Check URL hash (#tilbit=lat,lon,agl,pitch,bearing,zoom)
+  const shared = decodeShareHash(window.location.hash);
+  const startCenter = shared ? [shared.lon, shared.lat] : LANDING_SPOT.camera.center;
+  const startZoom = shared ? shared.zoom : LANDING_SPOT.camera.zoom;
+  const startPitch = shared ? shared.pitch : LANDING_SPOT.camera.pitch;
+  const startBearing = shared ? shared.bearing : LANDING_SPOT.camera.bearing;
+  const startAgl = shared ? shared.agl : LANDING_SPOT.agl;
+  const startName = shared ? "Shared 3D Address" : LANDING_SPOT.name;
+
+  try {
+    if (typeof globalThis.maplibregl === "undefined") {
+      throw new Error("MapLibre GL JS failed to load");
+    }
+    const map = new globalThis.maplibregl.Map({
+      container: "map",
+      style: buildMapStyle(),
+      center: startCenter,
+      zoom: startZoom,
+      pitch: startPitch,
+      bearing: startBearing,
+      maxPitch: 80,
+      antialias: true,
+    });
+
+    map.addControl(new globalThis.maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+
+    map.on("load", () => {
+      state.mapReady = true;
+      initVectorLayers(map);
+      syncMapOverlays();
+    });
+
+    map.on("click", (e) => {
+      const { lng, lat } = e.lngLat;
+      if (state.compareMode) {
+        placePinB(lng, lat, { name: "Compare Pin B", aglM: 0 });
+        showToast("Updated Compare Pin B — see True 3D vs 2D distance");
+        return;
+      }
+      if (!state.tried.tap) {
+        state.tried.tap = true;
+        updateNudge();
+      }
+      placePinA(lng, lat, { name: "Pinned 3D Spot", aglM: state.pinA.aglM });
+    });
+
+    state.map = map;
+  } catch (err) {
+    el.webglFallback.classList.remove("hidden");
+    el.fallbackNote.textContent = "3D WebGL map unavailable (" + (err?.message || "no WebGL") + ") — Tilbit 3D math & terrain tiles still active.";
+  }
+
+  placePinA(startCenter[0], startCenter[1], { name: startName, aglM: startAgl });
+  updateNudge();
+}
+
+boot();
