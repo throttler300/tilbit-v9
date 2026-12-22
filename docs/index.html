@@ -7,6 +7,7 @@
   <meta name="description" content="Explore Tilbit's millimeter-scale 3D addressing protocol (ITRF2020 ECEF + 114-bit Morton) from subsea cables and live 3D earthquakes to NYC subways, One WTC, and FAA airspace." />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="modulepreload" href="./photo_pose.js" />
 </head>
 <body>
   <div id="map" class="map-canvas" role="application" aria-label="Tilbit 3D Terrain Map"></div>
@@ -48,6 +49,10 @@
 
       <button type="button" id="btn-scan-folder" class="hud-btn secondary-btn" title="Scan a local folder for GeoJSON, KML, GPX, CSV & geotagged JPEG photos (100% in-browser)">
         Scan Folder
+      </button>
+
+      <button type="button" id="btn-step-photo" class="hud-btn secondary-btn" title="Step Into Your Photo: 100% on-device EXIF GPS + uncertainty ring + 3D silhouette pose-snap">
+        Step Into Photo
       </button>
 
       <button type="button" id="btn-basemap" class="hud-btn secondary-btn" title="Switch satellite, hybrid, or street basemap">
@@ -321,6 +326,86 @@
       </div>
     </div>
   </div>
+
+
+  <!-- Translucent Photo Silhouette Overlay (On-Device Only) -->
+  <div id="photo-silhouette-overlay" class="photo-silhouette-overlay hidden" aria-hidden="true">
+    <img id="photo-silhouette-img" alt="" />
+  </div>
+
+  <!-- Step Into Your Photo Reference Lens Panel (100% Client-Side EXIF + Pose-Snap) -->
+  <aside id="photo-pose-panel" class="photo-pose-panel hidden" role="dialog" aria-label="Step Into Your Photo">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title">Step Into Your Photo</h2>
+        <div class="photo-privacy-badge">0 bytes uploaded · On-device EXIF only · No identity search</div>
+      </div>
+      <button type="button" id="btn-photo-close" class="mini-btn" aria-label="Close photo lens">Close</button>
+    </div>
+
+    <div class="photo-actions-row">
+      <label class="action-btn primary photo-pick-btn">
+        <span>Pick Geotagged JPEG…</span>
+        <input id="photo-file-input" type="file" accept="image/jpeg,.jpg,.jpeg" hidden />
+      </label>
+      <button type="button" id="btn-photo-sample" class="action-btn">Try Sample Photo</button>
+    </div>
+
+    <div id="photo-status" class="scanner-status">Drop or pick any geotagged JPEG. Your browser reads EXIF GPS, altitude, heading, focal length &amp; date locally — nothing leaves your device.</div>
+
+    <div id="photo-results" class="photo-results hidden">
+      <div class="photo-preview-row">
+        <img id="photo-thumb" class="photo-thumb hidden" alt="Local photo preview" />
+        <div id="photo-exif-meta" class="photo-exif-meta"></div>
+      </div>
+
+      <div id="photo-heading-warn" class="photo-warn hidden">Heading missing in EXIF — use the Bearing slider below to align with terrain/buildings.</div>
+
+      <div class="photo-sliders">
+        <label class="photo-slider-row">
+          <span>Bearing <strong id="photo-val-bearing">0°</strong></span>
+          <input id="photo-sl-bearing" type="range" min="0" max="359" step="1" value="0" />
+        </label>
+        <label class="photo-slider-row">
+          <span>Pitch <strong id="photo-val-pitch">65°</strong></span>
+          <input id="photo-sl-pitch" type="range" min="0" max="80" step="1" value="65" />
+        </label>
+        <label class="photo-slider-row">
+          <span>Eye Height AGL <strong id="photo-val-agl">1.7 m</strong></span>
+          <input id="photo-sl-agl" type="range" min="0" max="60" step="0.5" value="1.7" />
+        </label>
+        <label class="photo-slider-row">
+          <span>Pose-Snap N/S <strong id="photo-val-ns">0.0 m</strong></span>
+          <input id="photo-sl-ns" type="range" min="-10" max="10" step="0.5" value="0" />
+        </label>
+        <label class="photo-slider-row">
+          <span>Pose-Snap E/W <strong id="photo-val-ew">0.0 m</strong></span>
+          <input id="photo-sl-ew" type="range" min="-10" max="10" step="0.5" value="0" />
+        </label>
+        <label class="photo-slider-row">
+          <span>Silhouette Overlay <strong id="photo-val-opacity">0%</strong></span>
+          <input id="photo-sl-opacity" type="range" min="0" max="75" step="5" value="0" />
+        </label>
+      </div>
+
+      <div class="photo-uri-box">
+        <div class="photo-uri-label">Tilbit N-D Address (<code>tilbit.addr/v2</code>)</div>
+        <code id="photo-tilbit-uri" class="photo-uri-code"></code>
+      </div>
+
+      <div id="photo-inspector" class="photo-inspector"></div>
+
+      <label class="photo-optin-row">
+        <input id="chk-photo-ext-optin" type="checkbox" />
+        <span>Opt-in: show other people's public captures near this spot (OFF by default)</span>
+      </label>
+
+      <div class="photo-footer-actions">
+        <button type="button" id="btn-photo-copy-api" class="action-btn primary">Copy API / MCP Call</button>
+        <button type="button" id="btn-photo-reset" class="action-btn">Reset Pose</button>
+      </div>
+    </div>
+  </aside>
 
   <!-- Drag & Drop Overlay -->
   <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">

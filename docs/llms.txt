@@ -33,3 +33,12 @@
 - Deterministic State URL Format: https://throttler300.github.io/tilbit-v9/#tilbit=<lat>,<lon>,<agl_m>,<pitch>,<bearing>,<zoom>&world=<pacific_xray|manhattan_xray>&slice=<all|subsurface|surface|airspace>&select=<0|1>&subdepth=<m>&twin=<demo>&tab=<human|machine>
 - OpenAPI 3.1 Spec (GitHub Pages mirror): https://throttler300.github.io/tilbit-v9/openapi.json
 - Local Folder & EXIF GPS Scanner: 100% in-browser, zero upload.
+
+
+## Stage 1 DNS-Style N-D Address, Axis & Frame Registry
+- `GET /frames` | `POST /frames` — Immutable multi-frame registry (Earth Frame 0 + non-geographic registered frames; HTTP 409 on mutated method_hash, HTTP 422 on re-projection without parent_version + transform_link)
+- `GET /axes` | `POST /axes` — Extensible N-D axis registry (`xyz:m114`, `xy:2d`, `t:us`, `u:mm`, `sc:lod`, `sp:nm`, `p:prob` + custom axes without altering existing addresses)
+- `GET /resolve?uri=tilbit://0@v1/e1/xyz:m114/00000000000000000000000000000` — Signed authoritative resolution (`registry_authority`, `method_hash`, `content_sha256`, parsed `axes`)
+- `GET /project?uri=tilbit://...&target=3d|2d` — Deterministic `N-D -> 3D -> 2D` down-projection
+- `GET /aliases?gers=<id>` — Overture Maps GERS -> Frame 0 `tilbit://` URI resolution
+- MCP tools on `POST /mcp`: `list_frames`, `list_axes`, `resolve_uri`, `project_uri`, `resolve_gers_alias`

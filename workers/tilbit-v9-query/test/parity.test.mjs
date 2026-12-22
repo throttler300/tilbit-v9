@@ -148,3 +148,96 @@ test("Zero-PII telemetry never logs IPs/coords and /metrics/summary works", asyn
   assert.equal(summary.pii_logged, false);
   assert.ok(summary.total_requests >= 1);
 });
+
+
+import { readFileSync as _readFileSync } from "node:fs";
+import { handleFetch as _handleFetch } from "../src/router.js";
+import {
+  encodeFrame0Uri,
+  projectUri,
+  resolveUri,
+} from "../src/frames.js";
+
+test("Stage 1 N-D address parity: Python <-> JS bit-exact URIs, down-projection & hashes", async () => {
+  const golden = JSON.parse(_readFileSync(new URL("../../../contract/golden_vectors.json", import.meta.url), "utf8"));
+  assert.ok(Array.isArray(golden.nd_address_vectors) && golden.nd_address_vectors.length >= 3);
+  for (const vec of golden.nd_address_vectors) {
+    const uri = encodeFrame0Uri(vec.lon_deg, vec.lat_deg, vec.h_m, vec.extra_axes, vec.branch_id);
+    assert.equal(uri, vec.expected.uri, "URI parity mismatch on " + vec.id);
+    const p3 = await projectUri(uri, "3d");
+    const p2 = await projectUri(uri, "2d");
+    const p2Chained = await projectUri(p3.projected_uri, "2d");
+    assert.equal(p3.projected_uri, vec.expected.projected_3d_uri);
+    assert.equal(p2.projected_uri, vec.expected.projected_2d_uri);
+    assert.equal(p2Chained.projected_uri, p2.projected_uri);
+    const res = await resolveUri(uri);
+    assert.equal(res.method_hash, vec.expected.method_hash);
+    assert.equal(res.content_sha256, vec.expected.content_sha256);
+  }
+});
+
+test("Stage 1 Worker DNS-style endpoints (/frames, /axes, /resolve, /project, /aliases) & Moat 1 409/422", async () => {
+  const rFrames = await _handleFetch(new Request("https://tilbit.test/frames"), {});
+  assert.equal(rFrames.status, 200);
+  const dFrames = await rFrames.json();
+  assert.ok(dFrames.frames.some((f) => f.frame_id === "0"));
+
+  // Moat 1: mutating Frame 0@v1 returns 409
+  const rMut = await _handleFetch(new Request("https://tilbit.test/frames", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      frame_id: "0",
+      frame_ver: "v1",
+      kind: "earth_physical",
+      projection_model_version: "ITRF2020/GRS80/Morton114-v1",
+      method_hash: "0".repeat(64),
+    }),
+  }), {});
+  assert.equal(rMut.status, 409);
+
+  // Re-projection without parent_version + transform_link returns 422
+  const rReproj = await _handleFetch(new Request("https://tilbit.test/frames", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      frame_id: "0",
+      frame_ver: "v2",
+      kind: "earth_physical",
+      projection_model_version: "ITRF2025/GRS80/Morton114-v2",
+      method_hash: "1".repeat(64),
+    }),
+  }), {});
+  assert.equal(rReproj.status, 422);
+
+  // GET /axes + POST /axes custom axis
+  const rAxes = await _handleFetch(new Request("https://tilbit.test/axes"), {});
+  assert.equal(rAxes.status, 200);
+  const dAxes = await rAxes.json();
+  assert.ok(dAxes.axes.some((a) => a.id === "xyz:m114"));
+
+  const rCustomAxis = await _handleFetch(new Request("https://tilbit.test/axes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: "drone:agl_mm", kind: "altitude", dims: 1, unit: "mm", down_project_3d: "drop", down_project_2d: "drop" }),
+  }), {});
+  assert.ok(rCustomAxis.status === 201 || rCustomAxis.status === 200);
+
+  // GET /resolve on exact done-proof URI
+  const rRes = await _handleFetch(new Request("https://tilbit.test/resolve?uri=tilbit://0@v1/e1/xyz:m114/00000000000000000000000000000"), {});
+  assert.equal(rRes.status, 200);
+  const dRes = await rRes.json();
+  assert.ok(dRes.registry_authority && dRes.method_hash && dRes.content_sha256);
+
+  // GET /project
+  const rProj = await _handleFetch(new Request("https://tilbit.test/project?uri=tilbit://0@v1/e1/xyz:m114,t:us/2mt4ub9i98p4j758nqejsf0,1766440800000000&target=2d"), {});
+  assert.equal(rProj.status, 200);
+  const dProj = await rProj.json();
+  assert.ok(dProj.projected_uri.startsWith("tilbit://0@v1/e1/xy:2d/"));
+
+  // GET /aliases?gers=...
+  const rAlias = await _handleFetch(new Request("https://tilbit.test/aliases?gers=08b2a100d28c5fff0200000000000001"), {});
+  assert.equal(rAlias.status, 200);
+  const dAlias = await rAlias.json();
+  assert.ok(dAlias.tilbit_uri.startsWith("tilbit://0@v1/e1/xyz:m114/"));
+});

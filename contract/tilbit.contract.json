@@ -41,7 +41,14 @@
     "GET /v1/revocation",
     "POST /v1/witness/key",
     "POST /v1/witness/register",
-    "POST /v1/witness/revoke"
+    "POST /v1/witness/revoke",
+    "GET /frames",
+    "POST /frames",
+    "GET /axes",
+    "POST /axes",
+    "GET /resolve",
+    "GET /project",
+    "GET /aliases"
   ],
   "valid_layers": [
     "elevation",
@@ -65,5 +72,17 @@
     "src/tilbit_v9/envelope.py",
     "src/tilbit_v9/mcp_server.py",
     "workers/tilbit-v9-query/src/constants.js"
+  ],
+  "address_schema": "tilbit.addr/v2",
+  "axis_registry_schema": "axis.registry/v1",
+  "frame_manifest_schema": "frame.manifest/v1",
+  "builtin_axes": [
+    "xyz:m114",
+    "xy:2d",
+    "t:us",
+    "u:mm",
+    "sc:lod",
+    "sp:nm",
+    "p:prob"
   ]
 }

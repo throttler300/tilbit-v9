@@ -28,3 +28,11 @@ Users and agents can adopt each layer independently without adopting the rest:
 ## Free-Public / Metered-Live Separation
 - Public `/point` and `/area` reads are permanently `$0` with no authentication or payment wall.
 - Metered live tiers, contributor royalty accounting, and x402/Stripe 402 metadata run in dry-run mode (`CHARGES_ENABLED=false`) until explicit owner authorization.
+
+
+## Stage 1 N-D Address Kernel (`tilbit.addr/v2`), Axis Registry (`axis.registry/v1`) & Frame Registry (`frame.manifest/v1`)
+- **Versioned Self-Describing URI:** `tilbit://<frame_id>@<frame_ver>/e<enc_ver>/<axis_set>/<per_axis_keys>[#<branch_id>]`
+- **Frame 0 (Earth Anchor):** `tilbit://0@v1/e1/xyz:m114/<morton114>` preserves Morton-114 (0.1 mm ITRF2020/ECEF) inside the versioned N-D envelope.
+- **Extensible Axis Registry (`axis.registry/v1`):** Built-in axes `xyz:m114`, `xy:2d`, `t:us`, `u:mm`, `sc:lod`, `sp:nm`, `p:prob` plus custom axes. Registering a new axis NEVER alters existing addresses.
+- **Deterministic Down-Projection (`N-D -> 3D -> 2D`):** Every registered axis declares deterministic `down_project_3d` and `down_project_2d` rules so legacy 3D/2D clients never break.
+- **Immutable Frame Versions (Moat 1):** Mutating `method_hash` on an existing `frame_id@ver` is rejected with HTTP 409; re-projections require a new version with `parent_version` and `transform_link` (HTTP 422 otherwise).

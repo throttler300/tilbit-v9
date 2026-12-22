@@ -1426,3 +1426,127 @@ html, body {
     font-size: 10.5px;
   }
 }
+
+
+/* Stage 1: Step Into Your Photo Reference Lens */
+.photo-silhouette-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.photo-silhouette-overlay img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.photo-pose-panel {
+  position: fixed;
+  top: 104px;
+  left: 16px;
+  width: min(390px, calc(100vw - 32px));
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  z-index: 30;
+  background: rgba(11, 16, 26, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  padding: 14px;
+  color: #e2e8f0;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+}
+.photo-privacy-badge {
+  font-size: 11px;
+  color: #34d399;
+  margin-top: 2px;
+}
+.photo-actions-row, .photo-footer-actions {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.photo-pick-btn { cursor: pointer; display: inline-flex; align-items: center; }
+.photo-preview-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 8px 0;
+}
+.photo-thumb {
+  width: 82px;
+  height: 82px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  flex-shrink: 0;
+}
+.photo-exif-meta {
+  white-space: pre-line;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+.photo-warn {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  margin: 6px 0;
+}
+.photo-sliders {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.photo-slider-row {
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.photo-slider-row span {
+  display: flex;
+  justify-content: space-between;
+}
+.photo-slider-row strong { color: #f8fafc; }
+.photo-uri-box {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  padding: 8px;
+  margin: 8px 0;
+}
+.photo-uri-label { font-size: 11px; color: #38bdf8; margin-bottom: 4px; }
+.photo-uri-code {
+  display: block;
+  font-size: 11px;
+  word-break: break-all;
+  color: #e2e8f0;
+}
+.photo-inspector {
+  white-space: pre-line;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.65);
+  border-radius: 8px;
+  padding: 8px;
+  margin: 6px 0;
+  line-height: 1.45;
+}
+.photo-optin-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  color: #94a3b8;
+  margin: 8px 0;
+}

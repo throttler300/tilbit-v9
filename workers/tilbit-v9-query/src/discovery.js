@@ -12,6 +12,23 @@ export function openApiDoc(origin) {
     paths: {
       "/.well-known/tilbit.json": { get: { summary: "Zero-human machine self-discovery manifest (transports, schemas, autonomy contract, limits)", responses: { "200": { description: "Discovery manifest JSON" } } } },
       "/mcp": { post: { summary: "Zero-install Remote Streamable HTTP MCP (JSON-RPC 2.0: initialize, ping, tools/list, tools/call)", responses: { "200": { description: "JSON-RPC 2.0 MCP response" }, "202": { description: "Notification accepted" }, "413": { description: "Payload exceeds 256 KB" } } } },
+      "/frames": {
+        get: { summary: "List registered immutable coordinate frames (frame.manifest/v1)", responses: { "200": { description: "Registered frames including Earth Frame 0" } } },
+        post: { summary: "Register an immutable coordinate frame version (409 on mutated method_hash, 422 on re-projection missing parent_version+transform_link)", responses: { "201": { description: "Frame registered" }, "409": { description: "Immutable frame conflict" }, "422": { description: "Re-projection link required" } } },
+      },
+      "/axes": {
+        get: { summary: "List registered N-D axes (axis.registry/v1)", responses: { "200": { description: "Built-in and custom axes" } } },
+        post: { summary: "Register a custom axis without altering existing addresses", responses: { "201": { description: "Axis registered" }, "409": { description: "Immutable axis conflict" } } },
+      },
+      "/resolve": {
+        get: { summary: "DNS-style authoritative resolution of tilbit:// N-D URIs", parameters: [{ name: "uri", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "Signed resolution with registry_authority, method_hash, content_sha256, and parsed axes" } } },
+      },
+      "/project": {
+        get: { summary: "Deterministic N-D -> 3D -> 2D down-projection of a tilbit:// URI", parameters: [{ name: "uri", in: "query", required: true, schema: { type: "string" } }, { name: "target", in: "query", schema: { type: "string", enum: ["3d", "2d"], default: "3d" } }], responses: { "200": { description: "Deterministically down-projected URI" } } },
+      },
+      "/aliases": {
+        get: { summary: "Resolve Overture Maps GERS IDs to Frame 0 tilbit:// URIs", parameters: [{ name: "gers", in: "query", schema: { type: "string" } }], responses: { "200": { description: "GERS alias resolution" } } },
+      },
       "/health": { get: { summary: "Gateway health & capability check", responses: { "200": { description: "OK" } } } },
       "/metrics/summary": { get: { summary: "Zero-PII edge telemetry counters (routes, status codes, error codes, caller class, coverage, latency buckets)", responses: { "200": { description: "Zero-PII telemetry summary JSON" } } } },
       "/point": {

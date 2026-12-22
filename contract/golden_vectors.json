@@ -14,7 +14,7 @@
       "category": "surface",
       "lon_deg": -114.7377,
       "lat_deg": 36.016,
-      "h_m": 376.0,
+      "h_m": 376,
       "expected": {
         "x_ecef_m": -2161479.0054255757,
         "y_ecef_m": -4691258.992983053,
@@ -28,7 +28,7 @@
       "category": "surface",
       "lon_deg": -122.34,
       "lat_deg": 47.54,
-      "h_m": 5.0,
+      "h_m": 5,
       "expected": {
         "x_ecef_m": -2307522.871942251,
         "y_ecef_m": -3644504.529938914,
@@ -56,7 +56,7 @@
       "category": "underground",
       "lon_deg": -74.0134,
       "lat_deg": 40.7127,
-      "h_m": -25.0,
+      "h_m": -25,
       "expected": {
         "x_ecef_m": 1333394.1307331752,
         "y_ecef_m": -4654205.84197946,
@@ -70,7 +70,7 @@
       "category": "high_altitude",
       "lon_deg": -74.0134,
       "lat_deg": 40.7127,
-      "h_m": 541.0,
+      "h_m": 541,
       "expected": {
         "x_ecef_m": 1333512.2888280049,
         "y_ecef_m": -4654618.27224487,
@@ -84,7 +84,7 @@
       "category": "underground",
       "lon_deg": -122.25,
       "lat_deg": 36.75,
-      "h_m": -4000.0,
+      "h_m": -4000,
       "expected": {
         "x_ecef_m": -2728603.8684486616,
         "y_ecef_m": -4324575.395023673,
@@ -98,7 +98,7 @@
       "category": "underground",
       "lon_deg": -122.25,
       "lat_deg": 36.75,
-      "h_m": -15000.0,
+      "h_m": -15000,
       "expected": {
         "x_ecef_m": -2723900.70112943,
         "y_ecef_m": -4317121.325965641,
@@ -112,7 +112,7 @@
       "category": "surface",
       "lon_deg": 8.5417,
       "lat_deg": 47.3769,
-      "h_m": 408.0,
+      "h_m": 408,
       "expected": {
         "x_ecef_m": 4279227.806523652,
         "y_ecef_m": 642719.2221523882,
@@ -126,7 +126,7 @@
       "category": "surface",
       "lon_deg": 139.6917,
       "lat_deg": 35.6895,
-      "h_m": 40.0,
+      "h_m": 40,
       "expected": {
         "x_ecef_m": -3954869.0631770194,
         "y_ecef_m": 3354957.9490866913,
@@ -140,7 +140,7 @@
       "category": "surface",
       "lon_deg": 151.2093,
       "lat_deg": -33.8688,
-      "h_m": 19.0,
+      "h_m": 19,
       "expected": {
         "x_ecef_m": -4646065.097937519,
         "y_ecef_m": 2553213.9401350245,
@@ -154,7 +154,7 @@
       "category": "surface",
       "lon_deg": -46.6333,
       "lat_deg": -23.5505,
-      "h_m": 760.0,
+      "h_m": 760,
       "expected": {
         "x_ecef_m": 4017481.5218942333,
         "y_ecef_m": -4253316.604736848,
@@ -168,7 +168,7 @@
       "category": "high_altitude",
       "lon_deg": -87.9073,
       "lat_deg": 41.9742,
-      "h_m": 10000.0,
+      "h_m": 10000,
       "expected": {
         "x_ecef_m": 173684.7245533018,
         "y_ecef_m": -4753178.239403018,
@@ -180,13 +180,13 @@
       "id": "leo_satellite_408km",
       "region": "global",
       "category": "high_altitude",
-      "lon_deg": 0.0,
-      "lat_deg": 0.0,
-      "h_m": 408000.0,
+      "lon_deg": 0,
+      "lat_deg": 0,
+      "h_m": 408000,
       "expected": {
-        "x_ecef_m": 6786137.0,
-        "y_ecef_m": 0.0,
-        "z_ecef_m": 0.0,
+        "x_ecef_m": 6786137,
+        "y_ecef_m": 0,
+        "z_ecef_m": 0,
         "morton_114": "hhvs64e10tu3e6vjo0g1000"
       }
     }
@@ -205,5 +205,64 @@
         "verified": true
       }
     }
-  }
+  },
+  "nd_address_vectors": [
+    {
+      "id": "hoover_dam_4d",
+      "lon_deg": -114.7377,
+      "lat_deg": 36.016,
+      "h_m": 376,
+      "extra_axes": {
+        "t:us": 1766440800000000,
+        "u:mm": 7500,
+        "sc:lod": 18,
+        "sp:nm": 550,
+        "p:prob": 950000
+      },
+      "branch_id": null,
+      "expected": {
+        "uri": "tilbit://0@v1/e1/xyz:m114,t:us,u:mm,sc:lod,sp:nm,p:prob/2mt4ub9i98p4j758nqejsf0,1766440800000000,7500,18,550,950000",
+        "projected_3d_uri": "tilbit://0@v1/e1/xyz:m114/2mt4ub9i98p4j758nqejsf0",
+        "projected_2d_uri": "tilbit://0@v1/e1/xy:2d/-114.7377000_36.0160000",
+        "method_hash": "9c64a85520a01701646267814240c8b990bfffad8a9b40a5c54b3f73433885e4",
+        "content_sha256": "af09c41316652738c19edd90c392b0adfae02d9bce575935688a8ee4cf9886be"
+      }
+    },
+    {
+      "id": "manhattan_one_wtc_photo",
+      "lon_deg": -74.0134,
+      "lat_deg": 40.7127,
+      "h_m": 541,
+      "extra_axes": {
+        "t:us": 1766440800000000,
+        "u:mm": 5000
+      },
+      "branch_id": null,
+      "expected": {
+        "uri": "tilbit://0@v1/e1/xyz:m114,t:us,u:mm/6ck0vq4f8k5s0udml6qmvdg,1766440800000000,5000",
+        "projected_3d_uri": "tilbit://0@v1/e1/xyz:m114/6ck0vq4f8k5s0udml6qmvdg",
+        "projected_2d_uri": "tilbit://0@v1/e1/xy:2d/-74.0134000_40.7127000",
+        "method_hash": "9c64a85520a01701646267814240c8b990bfffad8a9b40a5c54b3f73433885e4",
+        "content_sha256": "3841b9b4d7a05a8a4ca3eacecadaf44736ca5bc4a39fb9ae38fb66e2cc42dc2e"
+      }
+    },
+    {
+      "id": "iowa_farm_scenario_branch",
+      "lon_deg": -92.8063,
+      "lat_deg": 42.8936,
+      "h_m": 295.4,
+      "extra_axes": {
+        "t:us": 1766440800000000,
+        "p:prob": 820000
+      },
+      "branch_id": "drainage-2027",
+      "expected": {
+        "uri": "tilbit://0@v1/e1/xyz:m114,t:us,p:prob/65k67ljv5n2ihundhtodigm,1766440800000000,820000#drainage-2027",
+        "projected_3d_uri": "tilbit://0@v1/e1/xyz:m114/65k67ljv5n2ihundhtodigm#drainage-2027",
+        "projected_2d_uri": "tilbit://0@v1/e1/xy:2d/-92.8063000_42.8936000#drainage-2027",
+        "method_hash": "9c64a85520a01701646267814240c8b990bfffad8a9b40a5c54b3f73433885e4",
+        "content_sha256": "f364769f6b11ca8c10a2777ae6de6d7fb467177b05625a4074505522dd9869d5"
+      }
+    }
+  ]
 }

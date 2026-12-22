@@ -60,10 +60,18 @@ export function wellKnownTilbit(origin, version, validLayers, validProfiles) {
       area: origin + "/area",
       convert: origin + "/convert",
       enrich: origin + "/enrich",
+      frames: origin + "/frames",
+      axes: origin + "/axes",
+      resolve: origin + "/resolve",
+      project: origin + "/project",
+      aliases: origin + "/aliases",
       revocation_status: origin + "/v1/revocation",
       revocation_witness: origin + "/v1/witness/{key,register,revoke}",
     },
     schemas: {
+      address: "tilbit.addr/v2",
+      axis_registry: "axis.registry/v1",
+      frame_manifest: "frame.manifest/v1",
       envelope: "tilbit.envelope/v1",
       convert_response: "tilbit.convert_response/v1",
       enrich_response: "tilbit.enrich_response/v1",
@@ -149,11 +157,50 @@ const REMOTE_MCP_TOOLS = [
         detail: { type: "string", enum: ["full", "compact"], default: "full" },
       },
     },
+  },,
+  {
+    name: "list_frames",
+    description: "List registered immutable coordinate frames in Tilbit Frame Registry v1 (including Earth Anchor Frame 0).",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_axes",
+    description: "List registered dimensions in axis.registry/v1 (xyz:m114, xy:2d, t:us, u:mm, sc:lod, sp:nm, p:prob + custom axes).",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "resolve_uri",
+    description: "Resolve a versioned tilbit:// N-D URI to signed registry_authority, method_hash, content_sha256, parsed axes, and Frame-0 geodetic coordinates.",
+    inputSchema: {
+      type: "object",
+      required: ["uri"],
+      properties: { uri: { type: "string", description: "tilbit://<frame>@<ver>/e<enc>/<axes>/<keys>[#<branch>]" } },
+    },
+  },
+  {
+    name: "project_uri",
+    description: "Deterministically down-project an N-D tilbit:// URI to 3D (xyz:m114) or 2D (xy:2d).",
+    inputSchema: {
+      type: "object",
+      required: ["uri"],
+      properties: {
+        uri: { type: "string" },
+        target: { type: "string", enum: ["3d", "2d"], default: "3d" },
+      },
+    },
+  },
+  {
+    name: "resolve_gers_alias",
+    description: "Resolve an Overture Maps GERS ID to its canonical Frame 0 tilbit:// URI.",
+    inputSchema: {
+      type: "object",
+      properties: { gers: { type: "string", description: "Overture GERS ID (omit to list registered aliases)" } },
+    },
   },
 ];
 
 export async function handleRemoteMcp(request, env, deps) {
-  const { json, corsHeaders, version, execPoint, execArea, execConvert, execEnrich } = deps;
+  const { json, corsHeaders, version, execPoint, execArea, execConvert, execEnrich, execFrames, execAxes, execResolve, execProject, execAliases } = deps;
   const mcpHeaders = { ...corsHeaders, "Cache-Control": "no-store" };
 
   let rpc;
@@ -210,6 +257,16 @@ export async function handleRemoteMcp(request, env, deps) {
         resp = await execConvert(args);
       } else if (name === "enrich_spatial_features") {
         resp = await execEnrich(args, env);
+      } else if (name === "list_frames" && execFrames) {
+        resp = await execFrames();
+      } else if (name === "list_axes" && execAxes) {
+        resp = await execAxes();
+      } else if (name === "resolve_uri" && execResolve) {
+        resp = await execResolve(args);
+      } else if (name === "project_uri" && execProject) {
+        resp = await execProject(args);
+      } else if (name === "resolve_gers_alias" && execAliases) {
+        resp = await execAliases(args);
       } else {
         return json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Unknown tool: " + String(name) } }, 200, mcpHeaders);
       }

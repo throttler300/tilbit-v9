@@ -12,6 +12,10 @@ import { openApiDoc, llmsTxt } from "./discovery.js";
 import { isWitnessPath, forwardToWitness } from "./revocation_witness.js";
 import { handleConvert, handleEnrich } from "./envelope.js";
 import { wellKnownTilbit, handleRemoteMcp } from "./mesh.js";
+import {
+  handleGetFrames, handlePostFrames, handleGetAxes, handlePostAxes,
+  handleResolve, handleProject, handleAliases,
+} from "./frames.js";
 
 async function dispatch(request, env) {
   if (request.method === "OPTIONS") {
@@ -34,6 +38,12 @@ async function dispatch(request, env) {
     return attachStandardHeaders(resp, { "Cache-Control": "no-store" });
   }
 
+  if (request.method === "POST" && url.pathname === "/frames") {
+    return handlePostFrames(request, json, errJson);
+  }
+  if (request.method === "POST" && url.pathname === "/axes") {
+    return handlePostAxes(request, json, errJson);
+  }
   if (request.method === "POST" && url.pathname === "/convert") {
     return handleConvert(request, { json, errJson, fetchJsonRetry, version: VERSION });
   }
@@ -83,6 +93,24 @@ async function dispatch(request, env) {
         const fakeReq = new Request(url.origin + "/convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
         return handleConvert(fakeReq, { json, errJson, fetchJsonRetry, version: VERSION });
       },
+      execFrames: async () => handleGetFrames(json),
+      execAxes: async () => handleGetAxes(json),
+      execResolve: async (args) => {
+        const u = new URL(url.origin + "/resolve");
+        if (args.uri) u.searchParams.set("uri", String(args.uri));
+        return handleResolve(u, json, errJson);
+      },
+      execProject: async (args) => {
+        const u = new URL(url.origin + "/project");
+        if (args.uri) u.searchParams.set("uri", String(args.uri));
+        if (args.target) u.searchParams.set("target", String(args.target));
+        return handleProject(u, json, errJson);
+      },
+      execAliases: async (args) => {
+        const u = new URL(url.origin + "/aliases");
+        if (args.gers) u.searchParams.set("gers", String(args.gers));
+        return handleAliases(u, json, errJson);
+      },
       execEnrich: async (args, e) => {
         const fakeReq = new Request(url.origin + "/enrich", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
         return handleEnrich(fakeReq, e, { json, errJson, fetchJsonRetry, pointToBbox, openLayers, version: VERSION });
@@ -111,7 +139,7 @@ async function dispatch(request, env) {
         "remote_mcp_http", "well_known_discovery", "compact_handoff",
         "autonomy_contract", "delegation_hook", "dynamic_filtering",
         "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness",
-        "edge_rate_limiting", "zero_pii_telemetry", "upstream_circuit_breaker",
+        "edge_rate_limiting", "zero_pii_telemetry", "upstream_circuit_breaker", "tilbit_addr_v2", "axis_registry_v1", "frame_registry_v1", "deterministic_down_projection", "gers_aliases",
       ],
       valid_layers: ALL_LAYERS,
       valid_profiles: Object.keys(USER_PROFILES),
@@ -119,6 +147,11 @@ async function dispatch(request, env) {
   }
   if (url.pathname === "/openapi.json") return json(openApiDoc(url.origin), 200);
   if (url.pathname === "/llms.txt") return textResp(llmsTxt(url.origin), 200);
+  if (url.pathname === "/frames") return handleGetFrames(json);
+  if (url.pathname === "/axes") return handleGetAxes(json);
+  if (url.pathname === "/resolve") return handleResolve(url, json, errJson);
+  if (url.pathname === "/project") return handleProject(url, json, errJson);
+  if (url.pathname === "/aliases") return handleAliases(url, json, errJson);
 
   const p = url.searchParams;
 

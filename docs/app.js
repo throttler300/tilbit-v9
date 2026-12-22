@@ -50,6 +50,13 @@ import {
   LIVE_TWIN_DEMO_BANNER,
   LiveTwinDemoStream,
 } from "./live_twin.js";
+import {
+  parsePhotoExif,
+  buildUncertaintyRingGeoJSON,
+  applyPoseSnapOffset,
+  buildPhotoApiAndMcpCalls,
+  buildSampleExifJpegBuffer,
+} from "./photo_pose.js";
 
 const WORKER_BASE = "https://tilbit-v9-query.bfurrow26.workers.dev";
 const ENRICH_TIMEOUT_MS = 22000;
@@ -1899,3 +1906,199 @@ function boot() {
 }
 
 boot();
+
+
+// --- Stage 1: "Step Into Your Photo" Client-Side Reference Lens ---
+(function initStepIntoPhoto() {
+  const btnOpen = document.getElementById("btn-step-photo");
+  const panel = document.getElementById("photo-pose-panel");
+  const btnClose = document.getElementById("btn-photo-close");
+  const fileInput = document.getElementById("photo-file-input");
+  const btnSample = document.getElementById("btn-photo-sample");
+  const statusEl = document.getElementById("photo-status");
+  const resultsEl = document.getElementById("photo-results");
+  const thumbEl = document.getElementById("photo-thumb");
+  const exifMetaEl = document.getElementById("photo-exif-meta");
+  const headingWarnEl = document.getElementById("photo-heading-warn");
+  const uriEl = document.getElementById("photo-tilbit-uri");
+  const inspectorEl = document.getElementById("photo-inspector");
+  const btnCopyApi = document.getElementById("btn-photo-copy-api");
+  const btnReset = document.getElementById("btn-photo-reset");
+  const overlayWrap = document.getElementById("photo-silhouette-overlay");
+  const overlayImg = document.getElementById("photo-silhouette-img");
+  const slBearing = document.getElementById("photo-sl-bearing");
+  const slPitch = document.getElementById("photo-sl-pitch");
+  const slAgl = document.getElementById("photo-sl-agl");
+  const slNs = document.getElementById("photo-sl-ns");
+  const slEw = document.getElementById("photo-sl-ew");
+  const slOpacity = document.getElementById("photo-sl-opacity");
+  const valBearing = document.getElementById("photo-val-bearing");
+  const valPitch = document.getElementById("photo-val-pitch");
+  const valAgl = document.getElementById("photo-val-agl");
+  const valNs = document.getElementById("photo-val-ns");
+  const valEw = document.getElementById("photo-val-ew");
+  const valOpacity = document.getElementById("photo-val-opacity");
+  if (!btnOpen || !panel) return;
+
+  let basePose = null;
+  let currentUri = "";
+  let currentObjectUrl = null;
+
+  function renderUncertaintyRing(lon, lat, radiusM) {
+    const map = state.map;
+    if (!map || !map.isStyleLoaded || !map.isStyleLoaded()) return;
+    const fc = buildUncertaintyRingGeoJSON(lon, lat, radiusM);
+    if (map.getSource("photo-uncertainty-src")) {
+      map.getSource("photo-uncertainty-src").setData(fc);
+    } else {
+      map.addSource("photo-uncertainty-src", { type: "geojson", data: fc });
+      map.addLayer({
+        id: "photo-uncertainty-fill",
+        type: "fill",
+        source: "photo-uncertainty-src",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#38bdf8", "fill-opacity": 0.18 },
+      });
+      map.addLayer({
+        id: "photo-uncertainty-line",
+        type: "line",
+        source: "photo-uncertainty-src",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "line-color": "#38bdf8", "line-width": 2, "line-dasharray": [2, 2] },
+      });
+    }
+  }
+
+  function clearUncertaintyRing() {
+    const map = state.map;
+    if (!map || !map.getSource) return;
+    if (map.getSource("photo-uncertainty-src")) {
+      map.getSource("photo-uncertainty-src").setData({ type: "FeatureCollection", features: [] });
+    }
+  }
+
+  function syncPoseFromSliders(fly = false) {
+    if (!basePose) return;
+    const snapped = applyPoseSnapOffset(basePose, {
+      bearingDeg: Number(slBearing.value),
+      pitchDeg: Number(slPitch.value),
+      aglM: Number(slAgl.value),
+      northM: Number(slNs.value),
+      eastM: Number(slEw.value),
+    });
+    currentUri = snapped.tilbitUri;
+    valBearing.textContent = snapped.bearingDeg + "°";
+    valPitch.textContent = snapped.pitchDeg + "°";
+    valAgl.textContent = snapped.aglM + " m";
+    valNs.textContent = Number(slNs.value).toFixed(1) + " m";
+    valEw.textContent = Number(slEw.value).toFixed(1) + " m";
+    const op = Number(slOpacity.value);
+    valOpacity.textContent = op + "%";
+    if (overlayWrap && overlayImg) {
+      overlayWrap.classList.toggle("hidden", op <= 0 || !overlayImg.src);
+      overlayImg.style.opacity = String(op / 100);
+    }
+    uriEl.textContent = currentUri;
+    inspectorEl.textContent =
+      "Frame 0 Anchor: " + snapped.latDeg.toFixed(6) + ", " + snapped.lonDeg.toFixed(6) +
+      " · Abs H: " + snapped.absHM.toFixed(1) + " m\n" +
+      "Uncertainty Ring: ±" + snapped.uncertaintyRadiusM.toFixed(1) + " m (EXIF GPS ±" + basePose.uncertaintyRadiusM.toFixed(1) + " m)\n" +
+      "Layers at Spot: Subsurface (-30 m parcel core) · Surface · Linked Frames (0@v1)";
+
+    renderUncertaintyRing(basePose.lonDeg, basePose.latDeg, basePose.uncertaintyRadiusM);
+    if (state.map) {
+      const cam = {
+        center: [snapped.lonDeg, snapped.latDeg],
+        zoom: 17.5,
+        bearing: snapped.bearingDeg,
+        pitch: snapped.pitchDeg,
+      };
+      if (fly) state.map.flyTo({ ...cam, duration: 1100 });
+      else state.map.jumpTo(cam);
+    }
+  }
+
+  function loadParsedPhoto(parsed, label, imgUrl) {
+    if (!parsed.ok) {
+      statusEl.textContent = parsed.error;
+      resultsEl.classList.add("hidden");
+      return;
+    }
+    basePose = parsed;
+    statusEl.textContent = "Loaded locally (" + label + ") · 0 bytes uploaded.";
+    resultsEl.classList.remove("hidden");
+    if (imgUrl) {
+      thumbEl.src = imgUrl;
+      thumbEl.classList.remove("hidden");
+      overlayImg.src = imgUrl;
+    } else {
+      thumbEl.classList.add("hidden");
+      overlayImg.removeAttribute("src");
+    }
+    exifMetaEl.textContent =
+      "GPS: " + parsed.latDeg.toFixed(6) + ", " + parsed.lonDeg.toFixed(6) + "\n" +
+      "Altitude: " + (parsed.altitudeM !== null ? parsed.altitudeM + " m" : "Ground (0 m)") +
+      " · Heading: " + (parsed.headingDeg !== null ? parsed.headingDeg + "°" : "Missing") + "\n" +
+      "Captured: " + (parsed.dateTimeOriginal || "Unknown") +
+      (parsed.focalLengthMm ? " · " + parsed.focalLengthMm + "mm" : "");
+    headingWarnEl.classList.toggle("hidden", !parsed.headingMissing);
+    slBearing.value = String(Math.round(parsed.headingDeg ?? 0));
+    slPitch.value = "65";
+    slAgl.value = "1.7";
+    slNs.value = "0";
+    slEw.value = "0";
+    slOpacity.value = "0";
+    syncPoseFromSliders(true);
+  }
+
+  btnOpen.addEventListener("click", () => panel.classList.toggle("hidden"));
+  btnClose.addEventListener("click", () => {
+    panel.classList.add("hidden");
+    if (overlayWrap) overlayWrap.classList.add("hidden");
+    clearUncertaintyRing();
+  });
+  fileInput.addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = URL.createObjectURL(file);
+    const buf = await file.arrayBuffer();
+    const parsed = parsePhotoExif(buf);
+    loadParsedPhoto(parsed, file.name, currentObjectUrl);
+  });
+  btnSample.addEventListener("click", () => {
+    const buf = buildSampleExifJpegBuffer({
+      latDeg: 40.7116,
+      lonDeg: -74.0138,
+      altitudeM: 12.5,
+      headingDeg: 18.0,
+      focalLengthMm: 26.0,
+      dateTimeOriginal: "2026:10:14 15:42:10",
+    });
+    const parsed = parsePhotoExif(buf);
+    loadParsedPhoto(parsed, "Sample EXIF — Lower Manhattan / One WTC Viewpoint", null);
+  });
+  for (const sl of [slBearing, slPitch, slAgl, slNs, slEw, slOpacity]) {
+    sl.addEventListener("input", () => syncPoseFromSliders(false));
+  }
+  btnReset.addEventListener("click", () => {
+    if (!basePose) return;
+    slBearing.value = String(Math.round(basePose.headingDeg ?? 0));
+    slPitch.value = "65";
+    slAgl.value = "1.7";
+    slNs.value = "0";
+    slEw.value = "0";
+    slOpacity.value = "0";
+    syncPoseFromSliders(true);
+  });
+  btnCopyApi.addEventListener("click", async () => {
+    if (!currentUri) return;
+    const cmds = buildPhotoApiAndMcpCalls(currentUri);
+    try {
+      await navigator.clipboard.writeText(cmds.combined);
+      showToast("Copied Tilbit /resolve + /mcp call for this photo!");
+    } catch {
+      showToast("URI ready: " + currentUri);
+    }
+  });
+})();

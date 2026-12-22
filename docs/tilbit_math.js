@@ -333,3 +333,53 @@ export function decodeShareHash(hashStr) {
     basemap: extra.get("basemap") || "sat",
   };
 }
+
+
+const BASE32HEX_ALPHABET = "0123456789abcdefghijklmnopqrstuv";
+
+function roundHalfToEven(val) {
+  const f = Math.floor(val);
+  const diff = val - f;
+  if (diff > 0.5) return f + 1;
+  if (diff < 0.5) return f;
+  return f % 2 === 0 ? f : f + 1;
+}
+
+/**
+ * Encode ITRF2020/ECEF (x, y, z) meters into canonical 23-char base32hex Morton-114 key.
+ * Exact bit-for-bit parity with src/tilbit_v9/frames.py and workers/tilbit-v9-query/src/frames.js.
+ */
+export function encodeMorton114Base32(x, y, z) {
+  const qx = BigInt(roundHalfToEven((x + 10000000.0) * 10000.0));
+  const qy = BigInt(roundHalfToEven((y + 10000000.0) * 10000.0));
+  const qz = BigInt(roundHalfToEven((z + 10000000.0) * 10000.0));
+  let m = 0n;
+  for (let b = 37n; b >= 0n; b--) {
+    m = (m << 3n) | (((qx >> b) & 1n) << 2n) | (((qy >> b) & 1n) << 1n) | ((qz >> b) & 1n);
+  }
+  const val = m << 1n;
+  let out = "";
+  for (let i = 0; i < 23; i++) {
+    out += BASE32HEX_ALPHABET[Number((val >> BigInt(5 * (22 - i))) & 0x1fn)];
+  }
+  return out;
+}
+
+/**
+ * Build a versioned tilbit.addr/v2 Frame-0 N-D URI:
+ * tilbit://0@v1/e1/<axis_set>/<per_axis_keys>[#<branch_id>]
+ */
+export function encodeFrame0Uri(lonDeg, latDeg, hM = 0, extraAxes = null, branchId = null) {
+  const [x, y, z] = geodeticToEcef(lonDeg, latDeg, hM);
+  const morton = encodeMorton114Base32(x, y, z);
+  const axes = [["xyz:m114", morton]];
+  if (extraAxes) {
+    for (const [k, v] of Object.entries(extraAxes)) {
+      if (v !== null && v !== undefined) axes.push([k, String(v)]);
+    }
+  }
+  const axisSet = axes.map(([a]) => a).join(",");
+  const axisKeys = axes.map(([, k]) => k).join(",");
+  const base = "tilbit://0@v1/e1/" + axisSet + "/" + axisKeys;
+  return branchId ? base + "#" + branchId : base;
+}
