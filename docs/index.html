@@ -2,239 +2,162 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Tilbit public query</title>
+  <title>Tilbit — Free 2D &amp; 3D Spatial Viewer</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Drop a pin or drag any GeoJSON, CSV, GPX, or KML file to see instant elevation, flood zone, soil, and a rotatable 3D view. Free, private, zero signup.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <h1>Tilbit public query (v0.4.0)</h1>
-  <p><strong>Live v0.4.0 Gateway:</strong> <a href="https://tilbit-v9-query.bfurrow26.workers.dev/health">/health</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&amp;lon=-122.34&amp;radius_m=1500">/point</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&amp;layers=populated_places,airports&amp;format=geojson">/area (GeoJSON)</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json">/openapi.json</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt">/llms.txt</a></p>
-  <p>Ask for a point by longitude and latitude, or for an area by bounding box. No install, no PostgreSQL, no paid host. Results come from live USGS elevation, FEMA flood, and USDA soil sources, converted to ITRF2020 ECEF.</p>
-  <p>Point: <code>?lon=-87.6298&amp;lat=41.8781</code>. Area: <code>?west=-87.66&amp;south=41.86&amp;east=-87.60&amp;north=41.90</code>.</p>
-  <p>This page computes the query in the browser with JavaScript. A client that does not run JavaScript receives only this HTML. Published area results that a plain download can read are listed at <a href="areas/index.json">areas/index.json</a>. Those files answer only the areas that were published. They do not compute a new area.</p>
-  <form id="q">
-    <label>Longitude <input name="lon" value="-93.6091"></label>
-    <label>Latitude <input name="lat" value="41.5868"></label>
-    <button type="submit">Query point</button>
-  </form>
-  <form id="a">
-    <label>West <input name="west" value="-87.66"></label>
-    <label>South <input name="south" value="41.86"></label>
-    <label>East <input name="east" value="-87.60"></label>
-    <label>North <input name="north" value="41.90"></label>
-    <button type="submit">Query area</button>
-  </form>
-  <pre id="out">Add ?lon=-93.6091&amp;lat=41.5868 or ?west=-87.66&amp;south=41.86&amp;east=-87.60&amp;north=41.90 to this page URL.</pre>
-  <script>
-  const A = 6378137.0;
-  const F = 1 / 298.257222101;
-  const E2 = 2 * F - F * F;
-  function ecef(lon, lat, h) {
-    const phi = lat * Math.PI / 180;
-    const lam = lon * Math.PI / 180;
-    const s = Math.sin(phi), c = Math.cos(phi);
-    const n = A / Math.sqrt(1 - E2 * s * s);
-    return [
-      (n + h) * c * Math.cos(lam),
-      (n + h) * c * Math.sin(lam),
-      (n * (1 - E2) + h) * s
-    ];
-  }
-  function round4(n) { return Math.round(n * 10000) / 10000; }
-  function round6(n) { return Math.round(n * 1000000) / 1000000; }
-  function show(obj) {
-    document.getElementById("out").textContent = JSON.stringify(obj, null, 2);
-    document.title = "Tilbit public query result";
-  }
-  async function query(lon, lat) {
-    const epqs = "https://epqs.nationalmap.gov/v1/json?x=" + lon + "&y=" + lat + "&units=Meters&wkid=4326&includeDate=True";
-    const fema = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=" + lon + "%2C" + lat + "&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID%2CSTATIC_BFE&returnGeometry=false&f=json";
-    const ssurgo = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest";
-    const sql = "SELECT TOP 5 mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('point(" + lon.toFixed(7) + " " + lat.toFixed(7) + ")')) ORDER BY c.comppct_r DESC";
-    const [elevResp, femaResp, soilResp] = await Promise.all([
-      fetch(epqs),
-      fetch(fema),
-      fetch(ssurgo, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({query: sql, format: "JSON+COLUMNNAME"})})
-    ]);
-    const elev = await elevResp.json();
-    const flood = await femaResp.json();
-    const soil = await soilResp.json();
-    const h = Number(elev.value);
-    const [x, y, z] = ecef(lon, lat, Number.isFinite(h) ? h : 0);
-    const [x0, y0, z0] = ecef(lon, lat, 0);
-    const floodFeat = (flood.features && flood.features[0] && flood.features[0].attributes) || null;
-    let soilRow = null;
-    if (soil.Table && soil.Table.length >= 2) {
-      const cols = soil.Table[0];
-      soilRow = {};
-      cols.forEach((c, i) => { soilRow[c] = soil.Table[1][i]; });
-    }
-    return {
-      backend: "no_install_live_public_query",
-      lon_deg: lon,
-      lat_deg: lat,
-      crs: "ITRF2020",
-      layers: {
-        coarse_elevation_ned: {
-          source_url: epqs,
-          elevation_m: Number.isFinite(h) ? h : null,
-          x_ecef_m: round4(x),
-          y_ecef_m: round4(y),
-          z_ecef_m: round4(z)
-        },
-        fema_floodplains: {
-          source_url: fema,
-          advisory_only: true,
-          attributes: floodFeat,
-          x_ecef_m: round4(x0),
-          y_ecef_m: round4(y0),
-          z_ecef_m: round4(z0)
-        },
-        usda_ssurgo_soils: {
-          source_url: ssurgo,
-          attributes: soilRow,
-          x_ecef_m: round4(x0),
-          y_ecef_m: round4(y0),
-          z_ecef_m: round4(z0)
-        }
-      }
-    };
-  }
-  async function queryArea(west, south, east, north) {
-    if (![west, south, east, north].every(Number.isFinite)) {
-      return {error: "west, south, east, and north must be numbers"};
-    }
-    if (!(west < east && south < north)) {
-      return {error: "area must satisfy west < east and south < north"};
-    }
-    if (west < -180 || east > 180 || south < -90 || north > 90) {
-      return {error: "area is outside longitude/latitude range"};
-    }
-    if ((east - west) > 0.25 || (north - south) > 0.25) {
-      return {error: "area is larger than 0.25 degrees on a side; ask for a smaller bounding box"};
-    }
-    const fema = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=" +
-      west + "%2C" + south + "%2C" + east + "%2C" + north +
-      "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE%2CZONE_SUBTY%2CSFHA_TF%2CDFIRM_ID&returnGeometry=false&f=json";
-    const ssurgo = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest";
-    const wkt = "polygon((" + west + " " + south + ", " + east + " " + south + ", " + east + " " + north + ", " + west + " " + north + ", " + west + " " + south + "))";
-    const sql = "SELECT mu.mukey, mu.musym, mu.muname, c.compname, c.comppct_r, c.drainagecl, c.hydgrp FROM mapunit mu INNER JOIN component c ON c.mukey = mu.mukey AND c.majcompflag = 'Yes' WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('" + wkt + "')) ORDER BY mu.mukey, c.comppct_r DESC";
-    const sampleJobs = [];
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3; j++) {
-        const lon = west + (east - west) * (i + 0.5) / 3;
-        const lat = south + (north - south) * (j + 0.5) / 3;
-        const url = "https://epqs.nationalmap.gov/v1/json?x=" + lon.toFixed(6) + "&y=" + lat.toFixed(6) + "&units=Meters&wkid=4326&includeDate=True";
-        sampleJobs.push(fetch(url).then(r => r.json()).then(ej => {
-          const h = Number(ej.value);
-          const ok = Number.isFinite(h) && h > -1000000;
-          const sample = {lon_deg: round6(lon), lat_deg: round6(lat), elevation_m: ok ? h : null, source_url: url};
-          if (ok) {
-            const p = ecef(lon, lat, h);
-            sample.x_ecef_m = round4(p[0]);
-            sample.y_ecef_m = round4(p[1]);
-            sample.z_ecef_m = round4(p[2]);
-          } else {
-            sample.ecef_note = "No elevation returned; ECEF omitted rather than inventing height.";
-          }
-          return sample;
-        }));
-      }
-    }
-    const [femaResp, soilResp, samples] = await Promise.all([
-      fetch(fema).then(r => r.json()),
-      fetch(ssurgo, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({query: sql, format: "JSON+COLUMNNAME"})}).then(r => r.json()),
-      Promise.all(sampleJobs)
-    ]);
-    const floodRecords = (femaResp.features || []).map(f => f.attributes || null);
-    const soilRows = [];
-    if (soilResp.Table && soilResp.Table.length >= 2) {
-      const cols = soilResp.Table[0];
-      for (let r = 1; r < soilResp.Table.length; r++) {
-        const row = {};
-        cols.forEach((c, i) => { row[c] = soilResp.Table[r][i]; });
-        soilRows.push(row);
-      }
-    }
-    const corner = (lon, lat) => {
-      const p = ecef(lon, lat, 0);
-      return {lon_deg: lon, lat_deg: lat, h_ellip_m: 0, x_ecef_m: round4(p[0]), y_ecef_m: round4(p[1]), z_ecef_m: round4(p[2])};
-    };
-    const elevs = samples.map(s => s.elevation_m).filter(v => v !== null);
-    return {
-      backend: "no_install_live_public_area_query",
-      query_kind: "area",
-      bbox: [west, south, east, north],
-      bbox_order: "west, south, east, north (degrees)",
-      crs: "ITRF2020",
-      computed_by: "browser JavaScript on this static page",
-      area_corners_ecef_h0: {
-        southwest: corner(west, south),
-        southeast: corner(east, south),
-        northeast: corner(east, north),
-        northwest: corner(west, north)
-      },
-      layers: {
-        coarse_elevation_ned: {
-          source: "USGS Elevation Point Query Service",
-          sample_grid: "3x3 cell centers inside the bbox",
-          elevation_m_min: elevs.length ? Math.min.apply(null, elevs) : null,
-          elevation_m_max: elevs.length ? Math.max.apply(null, elevs) : null,
-          samples: samples
-        },
-        fema_floodplains: {
-          source_url: fema,
-          advisory_only: true,
-          feature_count: floodRecords.length,
-          records: floodRecords
-        },
-        usda_ssurgo_soils: {
-          source_url: ssurgo,
-          query_wkt: wkt,
-          record_count: soilRows.length,
-          position_note: "SSURGO tabular rows are map units intersecting the area; no per-row coordinate is returned.",
-          records: soilRows
-        }
-      }
-    };
-  }
-  async function run(lon, lat) {
-    document.getElementById("out").textContent = "Querying live public sources...";
-    try { show(await query(lon, lat)); }
-    catch (err) { show({error: String(err)}); }
-  }
-  async function runArea(west, south, east, north) {
-    document.getElementById("out").textContent = "Querying live public sources for the area...";
-    try { show(await queryArea(west, south, east, north)); }
-    catch (err) { show({error: String(err)}); }
-  }
-  document.getElementById("q").addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const fd = new FormData(ev.target);
-    run(Number(fd.get("lon")), Number(fd.get("lat")));
-  });
-  document.getElementById("a").addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const fd = new FormData(ev.target);
-    runArea(Number(fd.get("west")), Number(fd.get("south")), Number(fd.get("east")), Number(fd.get("north")));
-  });
-  const params = new URLSearchParams(location.search);
-  if (params.has("west") && params.has("south") && params.has("east") && params.has("north")) {
-    const west = Number(params.get("west"));
-    const south = Number(params.get("south"));
-    const east = Number(params.get("east"));
-    const north = Number(params.get("north"));
-    document.querySelector("[name=west]").value = String(west);
-    document.querySelector("[name=south]").value = String(south);
-    document.querySelector("[name=east]").value = String(east);
-    document.querySelector("[name=north]").value = String(north);
-    runArea(west, south, east, north);
-  } else if (params.has("lon") && params.has("lat")) {
-    const lon = Number(params.get("lon"));
-    const lat = Number(params.get("lat"));
-    document.querySelector("[name=lon]").value = String(lon);
-    document.querySelector("[name=lat]").value = String(lat);
-    run(lon, lat);
-  }
-  </script>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Tilbit</h1>
+      <span class="tagline">Instant 2D &amp; 3D spatial viewer — no signup, no install</span>
+    </div>
+    <span class="pill-badge">Free Public Beta · Private by Default</span>
+  </header>
+
+  <main class="container">
+    <section class="controls-bar" aria-label="Quick locations and coordinate search">
+      <div class="samples">
+        <span class="samples-label">Try a spot:</span>
+        <button type="button" class="btn" data-sample="seattle">Seattle Waterfront</button>
+        <button type="button" class="btn" data-sample="austin">Austin, TX</button>
+        <button type="button" class="btn" data-sample="greene">Greene, IA</button>
+        <button type="button" class="btn" data-sample="tokyo">Tokyo (Non-US)</button>
+      </div>
+      <form id="coordForm" class="coord-form">
+        <input id="latInput" type="number" step="any" placeholder="Lat" aria-label="Latitude" value="47.54">
+        <input id="lonInput" type="number" step="any" placeholder="Lon" aria-label="Longitude" value="-122.34">
+        <button type="submit" class="btn btn-primary">Inspect</button>
+      </form>
+    </section>
+
+    <section id="dropzone" class="dropzone" aria-label="Upload spatial file">
+      <div class="dropzone-text">
+        <strong>Drop a file here</strong> (GeoJSON, CSV with lat/lon, GPX, or KML) — parsed locally in your browser.
+      </div>
+      <div>
+        <input id="fileInput" type="file" accept=".geojson,.json,.csv,.tsv,.gpx,.kml" hidden>
+        <button id="pickFileBtn" type="button" class="btn">Choose File</button>
+      </div>
+    </section>
+
+    <div id="banner" class="banner" role="status" aria-live="polite"></div>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Map &amp; 3D Elevation</h2>
+          <div class="tabs" role="tablist">
+            <button id="tab2d" type="button" class="tab-btn active" role="tab">2D Map</button>
+            <button id="tab3d" type="button" class="tab-btn" role="tab">3D View</button>
+          </div>
+        </div>
+        <div class="stage">
+          <div id="map2d" aria-label="Interactive 2D map — click anywhere to drop a pin"></div>
+          <div id="view3d-wrap">
+            <canvas id="canvas3d" aria-label="Rotatable 3D elevation view"></canvas>
+            <div class="view3d-toolbar">
+              <label>Vertical exaggeration: <input id="zScale" type="range" min="0.5" max="4" step="0.25" value="1.5"></label>
+              <button id="reset3d" type="button" class="btn">Reset Orbit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 id="summaryTitle">Location Summary</h2>
+          <span id="coverageBadge" class="badge neutral">Ready</span>
+        </div>
+        <div class="summary-body">
+          <div id="plainSummary" style="font-size:0.92rem;color:#334155;">
+            Click anywhere on the map, tap a sample spot, or drop a file to see plain-English elevation, flood zone, soil, and nearby landmarks.
+          </div>
+
+          <div class="fact-grid">
+            <div class="fact-box">
+              <div class="fact-label">Elevation</div>
+              <div id="factElevation" class="fact-value">—</div>
+              <div id="factElevationSub" class="fact-sub"></div>
+            </div>
+            <div class="fact-box">
+              <div class="fact-label">Flood Zone</div>
+              <div id="factFlood" class="fact-value">—</div>
+              <div id="factFloodSub" class="fact-sub"></div>
+            </div>
+            <div class="fact-box">
+              <div class="fact-label">Soil</div>
+              <div id="factSoil" class="fact-value">—</div>
+              <div id="factSoilSub" class="fact-sub"></div>
+            </div>
+            <div class="fact-box">
+              <div class="fact-label">Nearby</div>
+              <div id="factNearby" class="fact-value">—</div>
+              <div id="factNearbySub" class="fact-sub"></div>
+            </div>
+          </div>
+
+          <div id="featureList" class="feature-list" style="display:none;"></div>
+
+          <div class="export-bar" aria-label="Free exports">
+            <button id="exp3dGeoJson" type="button" class="btn">Export 3D GeoJSON</button>
+            <button id="exp2dGeoJson" type="button" class="btn">2D GeoJSON</button>
+            <button id="expCsv" type="button" class="btn">CSV with Z</button>
+            <button id="expPng" type="button" class="btn">3D PNG Snapshot</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <details class="dev-drawer">
+      <summary>For Developers &amp; AI Agents (Live API, cURL &amp; Zero-Install Remote HTTP MCP)</summary>
+      <div class="dev-body">
+        <div>
+          <div class="dev-label-row">
+            <span>Runnable cURL for this exact query</span>
+            <button id="copyCurlBtn" type="button" class="btn">Copy cURL</button>
+          </div>
+          <pre id="devCurl" class="code-block"></pre>
+
+          <div class="dev-label-row">
+            <span>POST /enrich payload</span>
+            <button id="copyEnrichBtn" type="button" class="btn">Copy /enrich</button>
+          </div>
+          <pre id="devEnrich" class="code-block"></pre>
+        </div>
+
+        <div>
+          <div class="dev-label-row">
+            <span>Zero-Install Remote Streamable HTTP MCP</span>
+            <button id="copyMcpBtn" type="button" class="btn">Copy MCP URL</button>
+          </div>
+          <pre id="devMcpUrl" class="code-block">https://tilbit-v9-query.bfurrow26.workers.dev/mcp</pre>
+
+          <div class="links-row">
+            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json" target="_blank" rel="noopener">/.well-known/tilbit.json</a>
+            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json" target="_blank" rel="noopener">/openapi.json</a>
+            <a href="https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt" target="_blank" rel="noopener">/llms.txt</a>
+            <a href="https://github.com/throttler300/tilbit-v9" target="_blank" rel="noopener">GitHub (v0.4.0)</a>
+          </div>
+
+          <div class="dev-label-row">
+            <span>Raw JSON Response (v0.4.0)</span>
+          </div>
+          <pre id="devRawJson" class="code-block">// Run any query to inspect live JSON</pre>
+        </div>
+      </div>
+    </details>
+
+    <footer>
+      Free &amp; private by default — files are parsed locally in your browser; zero signup, zero tracking.
+      Coming soon (free public beta): bulk enrichment &amp; hosted revocable encrypted shares.
+      · <a href="https://github.com/throttler300/tilbit-v9" target="_blank" rel="noopener">Source on GitHub</a>
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
