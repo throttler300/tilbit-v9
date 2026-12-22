@@ -1,5 +1,5 @@
 {
-  "version": "v3",
+  "version": "v4",
   "approved": "Matt Rottler, 2026-12-22 3:59 PM CT (pre-approval, \"Create the plan, execute the build\")",
   "locked_at_ct": "2026-12-22T16:17:00-06:00",
   "ceiling_capability_count": 32,
@@ -145,7 +145,11 @@
         "docs/index.html",
         "docs/styles.css",
         "tests/test_links_and_branches_v1.py",
-        "contract/**"
+        "contract/**",
+        "docs/photo_pose.js",
+        "README.md",
+        "docs/llms.txt",
+        "workers/tilbit-v9-query/src/discovery.js"
       ],
       "done_proofs": [
         "python3 scripts/usage_sensor.py --require-nonzero"
@@ -276,7 +280,7 @@
       "allowlist": []
     }
   },
-  "amended_at_ct": "2026-12-22T16:56:00-06:00",
-  "amended_reason": "Bobby CEO decision (Matt delegated): add minimal stage-1l-patch allowlist to close PL-004, PL-005, PL-006, PL-007 before Stage 2.",
-  "prior_lock_version": "v2"
+  "amended_at_ct": "2026-12-22T17:44:24-06:00",
+  "amended_reason": "Public-trust gate before any outreach (Matt: outreach only if confident it will not erode public trust). Add minimal stage-2 allowlist entries for trust-gate fixes: docs/photo_pose.js (read DJI XMP GimbalYaw heading, label magnetic headings), README.md + docs/llms.txt + workers/tilbit-v9-query/src/discovery.js (correct overclaims). No goal, stage order, or guardrail change. STAGE.current stays stage-2.",
+  "prior_lock_version": "v3"
 }

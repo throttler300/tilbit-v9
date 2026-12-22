@@ -1,4 +1,4 @@
-"""4/4 Deviation Rail Test Suite for PLAN.lock v3 & scripts/rail_check.py."""
+"""4/4 Deviation Rail Test Suite for PLAN.lock v4 & scripts/rail_check.py."""
 from __future__ import annotations
 
 import json
@@ -15,14 +15,14 @@ def _copy_minimal_lock_env(tmp_path: Path) -> None:
         shutil.copy2(REPO / rel, tmp_path / rel)
 
 
-def test_1_valid_v3_lock_passes() -> None:
+def test_1_valid_v4_lock_passes() -> None:
     proc = subprocess.run(
         ["python3", str(RAIL), "--root", str(REPO), "--verify-lock"],
         capture_output=True,
         text=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "lock=v3" in proc.stdout
+    assert "lock=v4" in proc.stdout
 
 
 def test_2_tampered_locked_file_and_v1_downgrade_fail(tmp_path: Path) -> None:
