@@ -190,6 +190,6 @@ def test_stage1l_landing_hero_and_discovery_current() -> None:
 
 def test_stage1l_usage_sensor_is_isolate_aware() -> None:
     src = (REPO / "scripts" / "usage_sensor.py").read_text(encoding="utf-8")
-    assert "per-isolate" in src
+    assert "X-Tilbit-Internal" in src
     res = subprocess.run(["python3", "-m", "py_compile", str(REPO / "scripts" / "usage_sensor.py")], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr

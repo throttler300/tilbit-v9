@@ -4,7 +4,7 @@ import {
 } from "./constants.js";
 import { json, errJson, textResp, attachStandardHeaders } from "./http.js";
 import { checkRateLimit, guardPostBody, validateCoords } from "./security.js";
-import { classifyCaller, normalizeRoute, recordTelemetry, getTelemetrySummary } from "./telemetry.js";
+import { classifyCaller, isInternalRequest, normalizeRoute, recordDurableTelemetry, getDurableTelemetrySummary } from "./telemetry.js";
 import { fetchJsonRetry, getCircuitStates } from "./feeds.js";
 import { parseFilterParams } from "./filters.js";
 import { openLayers, pointToBbox, runSpatialQuery } from "./layers.js";
@@ -125,7 +125,8 @@ async function dispatch(request, env) {
 
   if (url.pathname === "/.well-known/tilbit.json") return json(wellKnownTilbit(url.origin, VERSION, ALL_LAYERS, Object.keys(USER_PROFILES)), 200);
   if (url.pathname === "/metrics/summary") {
-    return json({ ...getTelemetrySummary(), upstream_circuits: getCircuitStates() }, 200, { "Cache-Control": "no-store" });
+    const summary = await getDurableTelemetrySummary(env);
+    return json({ ...summary, upstream_circuits: getCircuitStates() }, 200, { "Cache-Control": "no-store" });
   }
   if (url.pathname === "/health") {
     return json({
@@ -238,7 +239,8 @@ export async function handleFetch(request, env) {
   }
   const coverageStatus = resp.headers.get("X-Tilbit-Coverage") || null;
   if (request.method !== "OPTIONS") {
-    recordTelemetry({ route, status: resp.status, errorCode, callerClass, coverageStatus, latencyMs });
+    const internal = isInternalRequest(request);
+    await recordDurableTelemetry(env, { route, status: resp.status, errorCode, callerClass, coverageStatus, latencyMs, internal });
   }
   return resp;
 }

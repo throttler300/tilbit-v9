@@ -241,3 +241,59 @@ test("Stage 1 Worker DNS-style endpoints (/frames, /axes, /resolve, /project, /a
   const dAlias = await rAlias.json();
   assert.ok(dAlias.tilbit_uri.startsWith("tilbit://0@v1/e1/xyz:m114/"));
 });
+
+
+test("Stage 1L-patch regressions: MCP tools/list has zero null entries, Stage 1 routes named, X-Tilbit-Internal isolated, llms.txt current", async () => {
+  // PL-007: MCP tools/list has zero null entries
+  const rMcp = await _handleFetch(new Request("https://tilbit.test/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Tilbit-Internal": "1" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  }), {});
+  assert.equal(rMcp.status, 200);
+  const dMcp = await rMcp.json();
+  assert.ok(Array.isArray(dMcp.result.tools) && dMcp.result.tools.length === 9);
+  for (const t of dMcp.result.tools) {
+    assert.ok(t && typeof t === "object" && typeof t.name === "string" && t.name.length > 0, "Null or invalid MCP tool entry found");
+  }
+
+  // PL-006: Worker /llms.txt lists Stage 1 endpoints
+  const rLlms = await _handleFetch(new Request("https://tilbit.test/llms.txt", { headers: { "X-Tilbit-Internal": "1" } }), {});
+  assert.equal(rLlms.status, 200);
+  const txtLlms = await rLlms.text();
+  for (const ep of ["/frames", "/axes", "/resolve?uri=", "/project?uri=", "/aliases?gers="]) {
+    assert.ok(txtLlms.includes(ep), "Worker /llms.txt missing " + ep);
+  }
+
+  // PL-004/005: Durable KV telemetry separates X-Tilbit-Internal from outside_visits and names Stage 1 routes
+  const kvMap = new Map();
+  const mockEnv = {
+    TILBIT_KV: {
+      async get(k, type) {
+        const v = kvMap.get(k);
+        if (v === undefined) return null;
+        return type === "json" ? JSON.parse(v) : v;
+      },
+      async put(k, v) { kvMap.set(k, String(v)); },
+    },
+  };
+  await _handleFetch(new Request("https://tilbit.test/frames", { headers: { "X-Tilbit-Internal": "1" } }), mockEnv);
+  let rSum = await _handleFetch(new Request("https://tilbit.test/metrics/summary", { headers: { "X-Tilbit-Internal": "1" } }), mockEnv);
+  let dSum = await rSum.json();
+  assert.equal(dSum.durable, true);
+  assert.equal(dSum.pii_logged, false);
+  assert.equal(dSum.total_requests, 1);
+  assert.equal(dSum.internal_requests, 1);
+  assert.equal(dSum.outside_visits, 0);
+  assert.equal(dSum.by_route["/frames"], 1);
+  assert.equal(dSum.by_route["/other"] || 0, 0);
+
+  // Outside request increments outside_visits
+  await _handleFetch(new Request("https://tilbit.test/axes"), mockEnv);
+  rSum = await _handleFetch(new Request("https://tilbit.test/metrics/summary", { headers: { "X-Tilbit-Internal": "1" } }), mockEnv);
+  dSum = await rSum.json();
+  assert.equal(dSum.total_requests, 2);
+  assert.equal(dSum.internal_requests, 1);
+  assert.equal(dSum.outside_visits, 1);
+  assert.equal(dSum.by_route["/axes"], 1);
+});

@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.throttler300/tilbit-v9",
   "title": "Tilbit v9",
-  "description": "Tilbit: 3D spatial gateway (ITRF2020/ECEF), remote HTTP MCP, 2D<->3D<->ND convert/enrich & revoke.",
+  "description": "Tilbit: N-D spatial addressing (tilbit.addr/v2, Frame & Axis Registry, Morton-114), remote HTTP MCP, 2D<->3D<->ND convert/enrich & revoke.",
   "repository": {
     "url": "https://github.com/throttler300/tilbit-v9",
     "source": "github"

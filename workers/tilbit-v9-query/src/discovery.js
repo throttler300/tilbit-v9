@@ -114,6 +114,12 @@ export function llmsTxt(origin) {
 - Health: ${origin}/health
 - Valid layers: ${ALL_LAYERS.join(", ")}
 - Named profiles: ${Object.keys(USER_PROFILES).join(", ")}
+- Immutable Frame Registry v1: GET ${origin}/frames | POST ${origin}/frames (409 on mutated method_hash, 422 on missing re-projection link)
+- Extensible N-D Axis Registry v1: GET ${origin}/axes | POST ${origin}/axes (xyz:m114, xy:2d, t:us, u:mm, sc:lod, sp:nm, p:prob + custom axes)
+- DNS-Style URI Resolution: GET ${origin}/resolve?uri=tilbit://0@v1/e1/xyz:m114/00000000000000000000000000000
+- Deterministic N-D -> 3D -> 2D Down-Projection: GET ${origin}/project?uri=tilbit://...&target=3d|2d
+- Overture GERS -> Frame 0 Aliasing: GET ${origin}/aliases?gers=<id>
+- Live 3D Viewer & Step Into Your Photo (0 bytes uploaded): https://throttler300.github.io/tilbit-v9/
 - Off-host Revocation Witness: GET ${origin}/v1/revocation | POST ${origin}/v1/witness/{key,register,revoke}
 - Source & MCP Server: https://github.com/throttler300/tilbit-v9 (MCP Registry: io.github.throttler300/tilbit-v9)
 - License: Public reads return source & license per layer (public domain / open datasets). Static public reads are free ($0).

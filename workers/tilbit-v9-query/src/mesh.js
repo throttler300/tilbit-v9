@@ -157,7 +157,7 @@ const REMOTE_MCP_TOOLS = [
         detail: { type: "string", enum: ["full", "compact"], default: "full" },
       },
     },
-  },,
+  },
   {
     name: "list_frames",
     description: "List registered immutable coordinate frames in Tilbit Frame Registry v1 (including Earth Anchor Frame 0).",
