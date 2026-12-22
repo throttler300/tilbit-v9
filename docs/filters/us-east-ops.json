@@ -1,0 +1,150 @@
+{
+ "contributor_id": "tilbit-own-surface",
+ "crs": "ITRF2020",
+ "frame": "ECEF",
+ "license": "public domain",
+ "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
+ "note": "Per-end-user tailored public data published by Tilbit's own surface from the shared vis=pub contribution dataset.",
+ "outside_contributor": false,
+ "published_by": "tilbit-own-surface",
+ "record_count": 5,
+ "records": [
+  {
+   "contributor_id": "tilbit-own-surface",
+   "crs": "ITRF2020",
+   "feature_index": 178,
+   "h_m": null,
+   "lat_deg": 25.789557,
+   "license": "public domain",
+   "lon_deg": -80.226052,
+   "morton_114": "2uamgbqh6vlubqes51d69r8",
+   "properties": {
+    "country": "United States of America",
+    "name": "Miami",
+    "ne_id": 1159151487
+   },
+   "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+   "source_crs": "EPSG:4326",
+   "vis": "pub",
+   "visibility": "pub",
+   "x_ecef_m": 975534.7462893456,
+   "y_ecef_m": -5663094.863441223,
+   "z_ecef_m": 2758088.5431789784
+  },
+  {
+   "contributor_id": "tilbit-own-surface",
+   "crs": "ITRF2020",
+   "feature_index": 179,
+   "h_m": null,
+   "lat_deg": 33.83196,
+   "license": "public domain",
+   "lon_deg": -84.401895,
+   "morton_114": "2ub5tmr4coe5mu0o831ifme",
+   "properties": {
+    "country": "United States of America",
+    "name": "Atlanta",
+    "ne_id": 1159151489
+   },
+   "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+   "source_crs": "EPSG:4326",
+   "vis": "pub",
+   "visibility": "pub",
+   "x_ecef_m": 517371.80309154716,
+   "y_ecef_m": -5278363.410308619,
+   "z_ecef_m": 3530978.751732666
+  },
+  {
+   "contributor_id": "tilbit-own-surface",
+   "crs": "ITRF2020",
+   "feature_index": 180,
+   "h_m": null,
+   "lat_deg": 41.831937,
+   "license": "public domain",
+   "lon_deg": -87.752001,
+   "morton_114": "65km1u3bne9k6oi5lj4u2lm",
+   "properties": {
+    "country": "United States of America",
+    "name": "Chicago",
+    "ne_id": 1159151491
+   },
+   "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+   "source_crs": "EPSG:4326",
+   "vis": "pub",
+   "visibility": "pub",
+   "x_ecef_m": 186689.79556580415,
+   "y_ecef_m": -4755806.434062137,
+   "z_ecef_m": 4231713.22628836
+  },
+  {
+   "contributor_id": "tilbit-own-surface",
+   "crs": "ITRF2020",
+   "feature_index": 217,
+   "h_m": null,
+   "lat_deg": 38.901495,
+   "license": "public domain",
+   "lon_deg": -77.011364,
+   "morton_114": "6cgip04qqo1ka896p7ht3rm",
+   "properties": {
+    "country": "United States of America",
+    "name": "Washington,  D.C.",
+    "ne_id": 1159151573
+   },
+   "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+   "source_crs": "EPSG:4326",
+   "vis": "pub",
+   "visibility": "pub",
+   "x_ecef_m": 1117091.6277735832,
+   "y_ecef_m": -4843037.659263768,
+   "z_ecef_m": 3983812.641144236
+  },
+  {
+   "contributor_id": "tilbit-own-surface",
+   "crs": "ITRF2020",
+   "feature_index": 218,
+   "h_m": null,
+   "lat_deg": 40.751925,
+   "license": "public domain",
+   "lon_deg": -73.981963,
+   "morton_114": "6ck0vq7g8p1a7jsha950bn0",
+   "properties": {
+    "country": "United States of America",
+    "name": "New York",
+    "ne_id": 1159151575
+   },
+   "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+   "source_crs": "EPSG:4326",
+   "vis": "pub",
+   "visibility": "pub",
+   "x_ecef_m": 1335168.5125907988,
+   "y_ecef_m": -4650759.774995135,
+   "z_ecef_m": 4141592.5660307114
+  }
+ ],
+ "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+ "source_record_count": 243,
+ "surface": "Tilbit own surface",
+ "user_filter": {
+  "bbox": {
+   "east": -66.0,
+   "north": 46.0,
+   "south": 25.0,
+   "west": -88.0
+  },
+  "description": "Eastern US operations slice with internal intake fields redacted.",
+  "exclude_fields": [
+   "submission_id",
+   "source_lon_deg",
+   "source_lat_deg",
+   "source_h_m",
+   "proj_pipeline",
+   "position_index"
+  ],
+  "max_records": 10,
+  "property_equals": {
+   "country": "United States of America"
+  },
+  "user_id": "us-east-ops"
+ },
+ "user_id": "us-east-ops",
+ "visibility": "pub"
+}

@@ -745,6 +745,18 @@ class LocalFileStoreMCPAdapter:
     def get_coverage_bounties(self, **kwargs: Any) -> list[dict[str, Any]]:
         return self._public.get_coverage_bounties(**kwargs)
 
+    def set_user_filter(self, **kwargs: Any) -> dict[str, Any]:
+        return self._public.set_user_filter(**kwargs)
+
+    def get_user_filter(self, **kwargs: Any) -> dict[str, Any] | None:
+        return self._public.get_user_filter(**kwargs)
+
+    def delete_user_filter(self, **kwargs: Any) -> dict[str, Any]:
+        return self._public.delete_user_filter(**kwargs)
+
+    def list_user_filters(self, **kwargs: Any) -> list[dict[str, Any]]:
+        return self._public.list_user_filters(**kwargs)
+
 
 # ---------------------------------------------------------------------- CLI
 def _parser() -> argparse.ArgumentParser:

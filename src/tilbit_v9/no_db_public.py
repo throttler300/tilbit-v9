@@ -24,6 +24,12 @@ from pathlib import Path
 from typing import Any
 
 from tilbit_v9.sdk import VIEW_PRESET_LAYERS
+from tilbit_v9.user_filters import (
+    UserFilterProfile,
+    UserFilterStore,
+    apply_user_filter_to_query_result,
+    validate_user_filter_profile,
+)
 from tilbit_v9.tier2.contribution_protocol import GiveToGetLedger, canonical_account_id
 from tilbit_v9.tier2.growth_expansion import QuotaExpansionGateError
 from tilbit_v9.tier2.public_data_capture import (
@@ -225,12 +231,50 @@ class NoDatabasePublicClient:
 
     backend = "no_database_public_fallback"
 
-    def __init__(self) -> None:
+    def __init__(self, *, filter_config_path: str | Path | None = None) -> None:
         self._layers: dict[str, list[dict[str, Any]]] = {
             d["layer_id"]: [_normalize_record_ecef(r) for r in _IOWA_SANDBOX_RECORDS[d["layer_id"]]]
             for d in TIER_A_LAYER_DEFS
         }
         self._used: dict[str, int] = {}
+        self._filter_config_path = filter_config_path
+
+    def _filter_store(self, filter_config: str | Path | None = None) -> UserFilterStore:
+        return UserFilterStore(filter_config if filter_config is not None else self._filter_config_path)
+
+    def set_user_filter(
+        self,
+        *,
+        user_id: str,
+        profile: UserFilterProfile | dict[str, Any],
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any]:
+        return self._filter_store(filter_config).set_profile(user_id, profile)
+
+    def get_user_filter(
+        self,
+        *,
+        user_id: str,
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any] | None:
+        prof = self._filter_store(filter_config).get_profile(user_id)
+        return prof.to_dict() if prof is not None else None
+
+    def delete_user_filter(
+        self,
+        *,
+        user_id: str,
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any]:
+        deleted = self._filter_store(filter_config).delete_profile(user_id)
+        return {"user_id": user_id, "deleted": deleted}
+
+    def list_user_filters(
+        self,
+        *,
+        filter_config: str | Path | None = None,
+    ) -> list[dict[str, Any]]:
+        return self._filter_store(filter_config).list_profiles()
 
     def _require_db(self, tool: str) -> None:
         raise DatabaseRequiredError(DATABASE_REQUIRED_MESSAGE.format(tool=tool))
@@ -242,6 +286,9 @@ class NoDatabasePublicClient:
         account_id: str,
         layers: list[str] | None = None,
         view: str | None = None,
+        user_id: str | None = None,
+        filter_config: str | Path | None = None,
+        user_filter: UserFilterProfile | dict[str, Any] | None = None,
         lazy_hydrate_lidar: bool = False,
         paid_query_micro_usd: int = 0,
         contributor_account_id: str | None = None,
@@ -308,6 +355,13 @@ class NoDatabasePublicClient:
         from tilbit_v9.demand_signals import log_query_demand_if_uncovered
 
         log_query_demand_if_uncovered(result, tuple(bbox))  # type: ignore[arg-type]
+        active_profile: UserFilterProfile | None = None
+        if user_filter is not None:
+            active_profile = validate_user_filter_profile(user_filter, user_id=user_id)
+        elif user_id is not None:
+            active_profile = self._filter_store(filter_config).require_profile(user_id)
+        if active_profile is not None:
+            result = apply_user_filter_to_query_result(result, active_profile)
         return result
 
     def ingest_spatial_file(self, **_: Any) -> dict[str, Any]:

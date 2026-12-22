@@ -1,0 +1,103 @@
+{
+ "files": [
+  "europe-capitals.json",
+  "us-east-ops.json",
+  "us-west-aviation.json"
+ ],
+ "license": "public domain",
+ "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+ "source_record_count": 243,
+ "surface": "Tilbit own surface",
+ "users": [
+  {
+   "description": "Western/Central Europe capitals with Morton index only (no ECEF coordinates), capped at 4 records.",
+   "file": "europe-capitals.json",
+   "filter": {
+    "bbox": {
+     "east": 25.0,
+     "north": 60.0,
+     "south": 35.0,
+     "west": -10.0
+    },
+    "description": "Western/Central Europe capitals with Morton index only (no ECEF coordinates), capped at 4 records.",
+    "include_fields": [
+     "lat_deg",
+     "lon_deg",
+     "morton_114",
+     "properties.name",
+     "properties.country"
+    ],
+    "max_records": 4,
+    "property_in": {
+     "country": [
+      "France",
+      "Germany",
+      "Italy",
+      "Spain",
+      "United Kingdom"
+     ]
+    },
+    "user_id": "europe-capitals"
+   },
+   "record_count": 4,
+   "user_id": "europe-capitals"
+  },
+  {
+   "description": "Eastern US operations slice with internal intake fields redacted.",
+   "file": "us-east-ops.json",
+   "filter": {
+    "bbox": {
+     "east": -66.0,
+     "north": 46.0,
+     "south": 25.0,
+     "west": -88.0
+    },
+    "description": "Eastern US operations slice with internal intake fields redacted.",
+    "exclude_fields": [
+     "submission_id",
+     "source_lon_deg",
+     "source_lat_deg",
+     "source_h_m",
+     "proj_pipeline",
+     "position_index"
+    ],
+    "max_records": 10,
+    "property_equals": {
+     "country": "United States of America"
+    },
+    "user_id": "us-east-ops"
+   },
+   "record_count": 5,
+   "user_id": "us-east-ops"
+  },
+  {
+   "description": "Western US aviation slice projected to lat/lon + ITRF2020 ECEF coordinates and place labels.",
+   "file": "us-west-aviation.json",
+   "filter": {
+    "bbox": {
+     "east": -102.0,
+     "north": 49.0,
+     "south": 32.0,
+     "west": -125.0
+    },
+    "description": "Western US aviation slice projected to lat/lon + ITRF2020 ECEF coordinates and place labels.",
+    "include_fields": [
+     "lat_deg",
+     "lon_deg",
+     "x_ecef_m",
+     "y_ecef_m",
+     "z_ecef_m",
+     "properties.name",
+     "properties.country"
+    ],
+    "max_records": 5,
+    "property_equals": {
+     "country": "United States of America"
+    },
+    "user_id": "us-west-aviation"
+   },
+   "record_count": 3,
+   "user_id": "us-west-aviation"
+  }
+ ]
+}
