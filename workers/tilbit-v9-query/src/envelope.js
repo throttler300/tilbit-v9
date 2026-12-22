@@ -1,3 +1,4 @@
+import { buildAutonomy, canonicalSha256Hex } from "./mesh.js";
 // Tilbit Universal Spatial Envelope (tilbit.envelope/v1) & Bidirectional Deterministic Conversion
 // Stateless POST /convert (2D <-> 3D <-> N-D) and POST /enrich for Cloudflare Workers.
 
@@ -15,8 +16,8 @@ const VALID_Z_POLICIES = ["preserve", "synthesize_3dep", "caller_default", "drop
 const VALID_ENRICH_LAYERS = ["elevation", "flood", "soil", "populated_places", "airports", "ports", "faa_obstacles", "census_roads"];
 const LIVE_UPSTREAM_LAYERS = new Set(["elevation", "flood", "soil"]);
 
-const ALLOWED_CONVERT_KEYS = new Set(["target_format", "z_policy", "default_h_m", "preserve_dimensions", "input"]);
-const ALLOWED_ENRICH_KEYS = new Set(["layers", "radius_m", "output_format", "input"]);
+const ALLOWED_CONVERT_KEYS = new Set(["target_format", "z_policy", "default_h_m", "preserve_dimensions", "detail", "input"]);
+const ALLOWED_ENRICH_KEYS = new Set(["layers", "radius_m", "output_format", "detail", "input"]);
 
 const MAX_BODY_BYTES = 262144; // 256 KB
 const MAX_CONVERT_FEATURES = 50;
@@ -92,6 +93,18 @@ export function encodeMorton114Hex(x, y, z) {
   return "0x" + code.toString(16).padStart(29, "0");
 }
 
+
+function normalizeDelegation(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return {
+    on_behalf_of: raw.on_behalf_of ?? null,
+    issuer_agent_id: raw.issuer_agent_id ?? null,
+    scope: raw.scope ?? null,
+    expires_at: raw.expires_at ?? null,
+    max_hops: raw.max_hops != null ? Number(raw.max_hops) : null,
+  };
+}
+
 function firstCoordFromGeom(geom) {
   if (!geom || typeof geom !== "object") return { error: "Missing geometry object" };
   const t = geom.type;
@@ -119,7 +132,7 @@ function parseSingleItem(item) {
         id: null, lon, lat, h_m: h, from_ecef: true, ecef: [item[0], item[1], item[2]],
         geometry: { type: "Point", coordinates: [r7(lon), r7(lat), r4(h)] },
         dimensions: {}, temporal: { observed_at: null, valid_from: null, valid_to: null, epoch_id: null },
-        properties: {}, source_meta: {},
+        delegation: null, properties: {}, source_meta: {},
       },
     };
   }
@@ -155,6 +168,7 @@ function parseSingleItem(item) {
         geometry: item.geometry || { type: "Point", coordinates: h === null ? [lon, lat] : [lon, lat, h] },
         dimensions: { ...(item.dimensions || {}) },
         temporal: { observed_at: t.observed_at ?? null, valid_from: t.valid_from ?? null, valid_to: t.valid_to ?? null, epoch_id: t.epoch_id ?? null },
+        delegation: normalizeDelegation(item.delegation),
         properties: { ...(item.properties || {}) },
         source_meta: { ...(item.provenance || {}) },
       },
@@ -172,15 +186,17 @@ function parseSingleItem(item) {
     const props = { ...(item.properties || {}) };
     const dims = props._tilbit_dimensions && typeof props._tilbit_dimensions === "object" ? { ...props._tilbit_dimensions } : {};
     const t = props._tilbit_temporal && typeof props._tilbit_temporal === "object" ? props._tilbit_temporal : {};
+    const deleg = normalizeDelegation(props._tilbit_delegation);
     delete props._tilbit_dimensions;
     delete props._tilbit_temporal;
+    delete props._tilbit_delegation;
     return {
       ok: true,
       item: {
         id: item.id ?? null, lon: ll.lon, lat: ll.lat, h_m: h, from_ecef: false, ecef: null,
         geometry: item.geometry, dimensions: dims,
         temporal: { observed_at: t.observed_at ?? null, valid_from: t.valid_from ?? null, valid_to: t.valid_to ?? null, epoch_id: t.epoch_id ?? null },
-        properties: props, source_meta: {},
+        delegation: deleg, properties: props, source_meta: {},
       },
     };
   }
@@ -198,7 +214,7 @@ function parseSingleItem(item) {
         id: null, lon: ll.lon, lat: ll.lat, h_m: h, from_ecef: false, ecef: null,
         geometry: item, dimensions: {},
         temporal: { observed_at: null, valid_from: null, valid_to: null, epoch_id: null },
-        properties: {}, source_meta: {},
+        delegation: null, properties: {}, source_meta: {},
       },
     };
   }
@@ -216,7 +232,7 @@ function parseSingleItem(item) {
         geometry: { type: "Point", coordinates: [r7(lon), r7(lat), r4(h)] },
         dimensions: { ...(item.dimensions || {}) },
         temporal: { observed_at: t.observed_at ?? null, valid_from: t.valid_from ?? null, valid_to: t.valid_to ?? null, epoch_id: t.epoch_id ?? null },
-        properties: { ...(item.properties || {}) }, source_meta: {},
+        delegation: normalizeDelegation(item.delegation), properties: { ...(item.properties || {}) }, source_meta: {},
       },
     };
   }
@@ -236,7 +252,7 @@ function parseSingleItem(item) {
         geometry: { type: "Point", coordinates: h === null ? [ll.lon, ll.lat] : [ll.lon, ll.lat, h] },
         dimensions: { ...(item.dimensions || {}) },
         temporal: { observed_at: t.observed_at ?? null, valid_from: t.valid_from ?? null, valid_to: t.valid_to ?? null, epoch_id: t.epoch_id ?? null },
-        properties: { ...(item.properties || {}) }, source_meta: {},
+        delegation: normalizeDelegation(item.delegation), properties: { ...(item.properties || {}) }, source_meta: {},
       },
     };
   }
@@ -431,6 +447,7 @@ async function convertItems(items, opts, fetchJsonRetry, version) {
         geometry: geom,
         dimensions: preserveDimensions ? dims : {},
         temporal: it.temporal,
+        delegation: it.delegation,
         properties: it.properties,
         provenance,
       });
@@ -449,6 +466,7 @@ async function convertItems(items, opts, fetchJsonRetry, version) {
       const props = { ...it.properties, _tilbit_provenance: provenance };
       if (preserveDimensions && Object.keys(dims).length > 0) props._tilbit_dimensions = dims;
       if (Object.values(it.temporal).some((v) => v !== null)) props._tilbit_temporal = it.temporal;
+      if (it.delegation) props._tilbit_delegation = it.delegation;
       const coords = targetFormat === "2d_geojson" || hM === null
         ? [r7(it.lon), r7(it.lat)]
         : [r7(it.lon), r7(it.lat), r4(hM)];
@@ -461,11 +479,35 @@ async function convertItems(items, opts, fetchJsonRetry, version) {
     }
   }
 
+  let coverageStatus = "full";
+  if (summary.unavailable_count > 0) {
+    coverageStatus = summary.unavailable_count === results.length ? "outside_coverage" : "partial";
+  }
+  const pureLossless =
+    coverageStatus === "full" &&
+    summary.lossless_count === results.length &&
+    summary.synthesized_count === 0 &&
+    summary.lossy_count === 0;
+  const autonomy = buildAutonomy({
+    coverageStatus,
+    advisoryOnly: !pureLossless,
+    verticalAccuracyNote: pureLossless
+      ? "Lossless closed-form GRS80/ITRF2020 deterministic transform (<0.001 m round-trip)."
+      : summary.unavailable_count > 0
+        ? "One or more coordinates outside USGS 3DEP coverage (h_m kept null); verify coverage before acting."
+        : summary.lossy_count > 0
+          ? "Lossy 2D projection dropped vertical/N-D dimensions (see dropped_dimensions)."
+          : "Edge synthesized Z uses USGS 3DEP orthometric meters (NAVD88, ~1.5 m accuracy); advisory only.",
+    horizontalAccuracyM: pureLossless ? 0.001 : null,
+    safeForAutonomousAction: pureLossless,
+  });
+
   return {
     schema: CONVERT_RESPONSE_SCHEMA,
     version,
     target_format: targetFormat,
     count: results.length,
+    autonomy,
     results,
     summary,
   };
@@ -491,6 +533,10 @@ export async function handleConvert(request, deps) {
   const zPolicy = body.z_policy ?? "preserve";
   const defaultHM = body.default_h_m ?? null;
   const preserveDimensions = body.preserve_dimensions !== false;
+  const detail = body.detail ?? "full";
+  if (detail !== "full" && detail !== "compact") {
+    return errJson("INVALID_DETAIL", "detail must be 'full' or 'compact'", 400, { valid_values: ["full", "compact"] });
+  }
 
   if (!VALID_TARGET_FORMATS.includes(targetFormat)) {
     return errJson("INVALID_CONVERSION_OPTION", "Unsupported target_format: " + String(targetFormat), 400, { valid_values: VALID_TARGET_FORMATS });
@@ -509,6 +555,34 @@ export async function handleConvert(request, deps) {
   }
 
   const out = await convertItems(extracted.items, { targetFormat, zPolicy, defaultHM, preserveDimensions }, fetchJsonRetry, version);
+  if (detail === "compact") {
+    const compactItems = out.results.map((r) => {
+      const anc = r.anchor || r;
+      const prov = r.provenance || (r.properties && r.properties._tilbit_provenance) || {};
+      return {
+        id: r.id ?? null,
+        morton_114: anc.morton_114 ?? null,
+        lon_deg: anc.lon_deg ?? null,
+        lat_deg: anc.lat_deg ?? null,
+        h_m: anc.h_m ?? null,
+        conversion_mode: prov.conversion_mode ?? null,
+        delegation: r.delegation ?? null,
+      };
+    });
+    const payload = {
+      schema: "tilbit.compact_handoff/v1",
+      source_schema: out.schema,
+      version,
+      detail: "compact",
+      count: out.count,
+      morton_114: compactItems[0]?.morton_114 ?? null,
+      summary: out.summary,
+      autonomy: out.autonomy,
+      items: compactItems,
+    };
+    payload.content_sha256 = await canonicalSha256Hex(payload);
+    return json(payload, 200, { "Cache-Control": "no-store" });
+  }
   const accept = request.headers.get("accept") || "";
   if ((targetFormat === "2d_geojson" || targetFormat === "3d_geojson") && accept.includes("application/geo+json")) {
     return json({ type: "FeatureCollection", tilbit_meta: { schema: out.schema, version, count: out.count, summary: out.summary }, features: out.results }, 200, {
@@ -546,6 +620,10 @@ export async function handleEnrich(request, env, deps) {
     return errJson("INVALID_RADIUS", "radius_m must be between 50 and 10000 meters", 400);
   }
   const outputFormat = body.output_format ?? "tilbit_envelope";
+  const detail = body.detail ?? "full";
+  if (detail !== "full" && detail !== "compact") {
+    return errJson("INVALID_DETAIL", "detail must be 'full' or 'compact'", 400, { valid_values: ["full", "compact"] });
+  }
   if (outputFormat !== "tilbit_envelope" && outputFormat !== "geojson") {
     return errJson("INVALID_CONVERSION_OPTION", "output_format must be tilbit_envelope or geojson", 400, { valid_values: ["tilbit_envelope", "geojson"] });
   }
@@ -663,6 +741,47 @@ export async function handleEnrich(request, env, deps) {
     for (const [k, v] of Object.entries(ctx)) envItem.dimensions[k] = v;
   }
 
+  let enrichCov = "full";
+  if (converted.summary.unavailable_count === converted.results.length) enrichCov = "outside_coverage";
+  else if (converted.summary.unavailable_count > 0 || !allUpstreamOk) enrichCov = "partial";
+  const enrichAutonomy = buildAutonomy({
+    coverageStatus: enrichCov,
+    advisoryOnly: true,
+    verticalAccuracyNote:
+      enrichCov === "outside_coverage"
+        ? "All coordinates outside US 3DEP elevation coverage (h_m kept null)."
+        : "Enriched federal layers (USGS 3DEP NAVD88 ~1.5 m, FEMA NFHL, USDA SSURGO) are advisory only.",
+    horizontalAccuracyM: null,
+    safeForAutonomousAction: false,
+  });
+
+  if (detail === "compact") {
+    const compactItems = converted.results.map((e) => ({
+      id: e.id ?? null,
+      morton_114: e.anchor.morton_114,
+      lon_deg: e.anchor.lon_deg,
+      lat_deg: e.anchor.lat_deg,
+      h_m: e.anchor.h_m,
+      flood_zones: e.dimensions.flood_zones ? e.dimensions.flood_zones.value : null,
+      conversion_mode: e.provenance.conversion_mode,
+      delegation: e.delegation ?? null,
+    }));
+    const payload = {
+      schema: "tilbit.compact_handoff/v1",
+      source_schema: ENRICH_RESPONSE_SCHEMA,
+      version,
+      detail: "compact",
+      count: converted.results.length,
+      unique_coordinates_queried: uniqCoords.size,
+      morton_114: compactItems[0]?.morton_114 ?? null,
+      summary: converted.summary,
+      autonomy: enrichAutonomy,
+      items: compactItems,
+    };
+    payload.content_sha256 = await canonicalSha256Hex(payload);
+    return json(payload, 200, { "Cache-Control": "no-store" });
+  }
+
   if (outputFormat === "geojson") {
     const fc = {
       type: "FeatureCollection",
@@ -695,6 +814,7 @@ export async function handleEnrich(request, env, deps) {
       count: converted.results.length,
       unique_coordinates_queried: uniqCoords.size,
       all_upstream_sources_ok: allUpstreamOk,
+      autonomy: enrichAutonomy,
       results: converted.results,
       summary: converted.summary,
     },

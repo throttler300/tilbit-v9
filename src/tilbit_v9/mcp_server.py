@@ -266,6 +266,7 @@ FALLBACK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "z_policy": {"type": "string", "enum": ["preserve", "synthesize_3dep", "caller_default", "drop_to_2d"]},
                 "default_h_m": {"type": "number"},
                 "preserve_dimensions": {"type": "boolean"},
+                "detail": {"type": "string", "enum": ["full", "compact"]},
             },
         },
     },
@@ -280,6 +281,7 @@ FALLBACK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "layers": {"type": "array", "items": {"type": "string"}},
                 "radius_m": {"type": "number"},
                 "output_format": {"type": "string", "enum": ["tilbit_envelope", "geojson"]},
+                "detail": {"type": "string", "enum": ["full", "compact"]},
             },
         },
     },
@@ -308,7 +310,7 @@ class TilbitMCPServer:
                     "id": req_id,
                     "result": {
                         "protocolVersion": MCP_PROTOCOL_VERSION,
-                        "serverInfo": {"name": "tilbit-v9-mcp", "version": "0.3.0"},
+                        "serverInfo": {"name": "tilbit-v9-mcp", "version": "0.4.0"},
                         "capabilities": {"tools": {}},
                     },
                 }
@@ -485,6 +487,7 @@ class TilbitMCPServer:
                 z_policy=str(args.get("z_policy", "preserve")),
                 default_h_m=args.get("default_h_m"),
                 preserve_dimensions=bool(args.get("preserve_dimensions", True)),
+                detail=str(args.get("detail", "full")),
             )
         if tool_name == "enrich_spatial_features":
             from tilbit_v9.envelope import enrich_spatial_features
@@ -494,6 +497,7 @@ class TilbitMCPServer:
                 layers=args.get("layers"),
                 radius_m=float(args.get("radius_m", 1000.0)),
                 output_format=str(args.get("output_format", "tilbit_envelope")),
+                detail=str(args.get("detail", "full")),
             )
         if tool_name == "list_user_filters":
             profiles = self.client.list_user_filters(filter_config=args.get("filter_config"))

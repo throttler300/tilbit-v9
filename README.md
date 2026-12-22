@@ -1,4 +1,4 @@
-## Start here: get a public result now (v0.3.0)
+## Start here: get a public result now (v0.4.0)
 
 No install, no auth, plain HTTP GET (CORS `*`, `application/geo+json`, OpenAPI 3.1, `/llms.txt`). Core contract: [`CORE_CONTRACT.md`](CORE_CONTRACT.md).
 
@@ -18,6 +18,15 @@ curl -X POST "https://tilbit-v9-query.bfurrow26.workers.dev/convert" \
 curl -X POST "https://tilbit-v9-query.bfurrow26.workers.dev/enrich" \
   -H "Content-Type: application/json" \
   -d '{"layers":["elevation","flood","soil"],"input":[{"lat":47.54,"lon":-122.34}]}'
+
+# Zero-human self-discovery & Remote Streamable HTTP MCP (zero install)
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json"
+curl -X POST "https://tilbit-v9-query.bfurrow26.workers.dev/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+
+# Compact verifiable agent/device handoff (morton_114 + content_sha256 + autonomy block)
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&lon=-122.34&detail=compact"
 
 # Self-discovery for AI agents & tools
 curl "https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json"

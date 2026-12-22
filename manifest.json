@@ -2,8 +2,8 @@
   "manifest_version": "0.4",
   "name": "tilbit-v9",
   "display_name": "Tilbit v9",
-  "version": "0.3.0",
-  "description": "Tilbit v0.3.0 — Universal 3D spatial gateway (ITRF2020/ECEF), bidirectional 2D<->3D<->N-D convert/enrich, encrypted storage, portable slices, and <5s off-host revocation.",
+  "version": "0.4.0",
+  "description": "Tilbit v0.4.0 — Autonomous machine & cognitive-mesh 3D spatial gateway (ITRF2020/ECEF), Remote HTTP MCP (/mcp), 2D<->3D<->N-D convert/enrich, compact verifiable handoffs, and <5s off-host revocation.",
   "long_description": "Tilbit v9 runs locally as a stdio MCP server. A public query (query_spatial_truth over the 6 public sandbox layers) can run without PostgreSQL. The bundle also includes python -m tilbit_v9.public_query and the Python function tilbit_v9.sdk.query_public_spatial_truth, which return that same public result without PostgreSQL and without an MCP client: if a local PostgreSQL 17 database is not installed or not reachable, the server starts a no-database public read fallback. Private ingest and encryption, sharing, revocation, credits, bounties, exhaust publishing, and lazy LiDAR hydration still need a local PostgreSQL 17 + PostGIS 3 database reachable by the local OS user (peer/trust auth or PG* environment variables); those tools fail closed with DATABASE_REQUIRED in the fallback. PostgreSQL/PostGIS are not bundled (Debian/Ubuntu: sudo apt-get install postgresql-17 postgresql-17-postgis-3). When PostgreSQL is reachable, on start with --sandbox the server creates and seeds the local tilbit_v9_sandbox database. Python dependencies are installed by the uv runtime from pyproject.toml. There is no hosted endpoint.",
   "author": {
     "name": "throttler300",

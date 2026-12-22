@@ -7,6 +7,7 @@ and lossless passthrough of arbitrary typed N-D dimensions + zero-cost temporal/
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import urllib.request
@@ -17,7 +18,7 @@ from tilbit_v9.tier1.geodesy import encode_morton_114, geodetic_to_ecef
 ENVELOPE_SCHEMA = "tilbit.envelope/v1"
 CONVERT_RESPONSE_SCHEMA = "tilbit.convert_response/v1"
 ENRICH_RESPONSE_SCHEMA = "tilbit.enrich_response/v1"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 # GRS80 / ITRF2020 ellipsoid constants
 _A = 6378137.0
@@ -35,8 +36,8 @@ MAX_CONVERT_FEATURES = 50
 MAX_ENRICH_LIVE_FEATURES = 15
 MAX_ENRICH_STATIC_FEATURES = 50
 
-ALLOWED_CONVERT_KEYS = frozenset({"target_format", "z_policy", "default_h_m", "preserve_dimensions", "input"})
-ALLOWED_ENRICH_KEYS = frozenset({"layers", "radius_m", "output_format", "input"})
+ALLOWED_CONVERT_KEYS = frozenset({"target_format", "z_policy", "default_h_m", "preserve_dimensions", "detail", "input"})
+ALLOWED_ENRICH_KEYS = frozenset({"layers", "radius_m", "output_format", "detail", "input"})
 
 GEOID_NOTE_EDGE = (
     "Edge synthesized Z uses USGS 3DEP orthometric meters (NAVD88); exact ellipsoidal-orthometric "
@@ -107,6 +108,40 @@ def _validate_lon_lat(lon: Any, lat: Any) -> tuple[float, float]:
     return lon_f, lat_f
 
 
+
+def canonical_sha256_hex(obj: Any) -> str:
+    canon = json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canon).hexdigest()
+
+
+def _normalize_delegation(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    return {
+        "on_behalf_of": raw.get("on_behalf_of"),
+        "issuer_agent_id": raw.get("issuer_agent_id"),
+        "scope": raw.get("scope"),
+        "expires_at": raw.get("expires_at"),
+        "max_hops": int(raw["max_hops"]) if raw.get("max_hops") is not None else None,
+    }
+
+
+def build_autonomy(
+    *,
+    coverage_status: str,
+    advisory_only: bool,
+    vertical_accuracy_note: str,
+    horizontal_accuracy_m: float | None = None,
+    safe_for_autonomous_action: bool,
+) -> dict[str, Any]:
+    return {
+        "coverage_status": coverage_status,
+        "advisory_only": bool(advisory_only),
+        "vertical_accuracy_note": vertical_accuracy_note,
+        "horizontal_accuracy_m": horizontal_accuracy_m,
+        "safe_for_autonomous_action": bool(safe_for_autonomous_action),
+    }
+
 def _first_coord_from_geom(geom: dict[str, Any]) -> list[float]:
     gtype = geom.get("type")
     coords = geom.get("coordinates")
@@ -148,6 +183,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
             "geometry": {"type": "Point", "coordinates": [round(lon, 7), round(lat, 7), round(h, 4)]},
             "dimensions": {},
             "temporal": {"observed_at": None, "valid_from": None, "valid_to": None, "epoch_id": None},
+            "delegation": None,
             "properties": {},
             "source_meta": {},
         }
@@ -182,6 +218,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
                 "valid_to": (item.get("temporal") or {}).get("valid_to"),
                 "epoch_id": (item.get("temporal") or {}).get("epoch_id"),
             },
+            "delegation": _normalize_delegation(item.get("delegation")),
             "properties": dict(item.get("properties") or {}),
             "source_meta": dict(item.get("provenance") or {}),
         }
@@ -194,6 +231,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
         props = dict(item.get("properties") or {})
         dims = dict(props.pop("_tilbit_dimensions", None) or {})
         temporal = props.pop("_tilbit_temporal", None) or {}
+        delegation = _normalize_delegation(props.pop("_tilbit_delegation", None))
         return {
             "id": item.get("id"),
             "lon": lon,
@@ -209,6 +247,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
                 "valid_to": temporal.get("valid_to"),
                 "epoch_id": temporal.get("epoch_id"),
             },
+            "delegation": delegation,
             "properties": props,
             "source_meta": {},
         }
@@ -228,6 +267,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
             "geometry": item,
             "dimensions": {},
             "temporal": {"observed_at": None, "valid_from": None, "valid_to": None, "epoch_id": None},
+            "delegation": None,
             "properties": {},
             "source_meta": {},
         }
@@ -251,6 +291,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
                 "valid_to": (item.get("temporal") or {}).get("valid_to"),
                 "epoch_id": (item.get("temporal") or {}).get("epoch_id"),
             },
+            "delegation": _normalize_delegation(item.get("delegation")),
             "properties": dict(item.get("properties") or {}),
             "source_meta": {},
         }
@@ -275,6 +316,7 @@ def _parse_single_item(item: Any) -> dict[str, Any]:
                 "valid_to": (item.get("temporal") or {}).get("valid_to"),
                 "epoch_id": (item.get("temporal") or {}).get("epoch_id"),
             },
+            "delegation": _normalize_delegation(item.get("delegation")),
             "properties": dict(item.get("properties") or {}),
             "source_meta": {},
         }
@@ -306,9 +348,12 @@ def convert_spatial_envelope(
     z_policy: str = "preserve",
     default_h_m: float | None = None,
     preserve_dimensions: bool = True,
+    detail: str = "full",
     elevation_lookup: Callable[[float, float], float | None] | None = None,
 ) -> dict[str, Any]:
     """Deterministic bidirectional 2D <-> 3D <-> N-D conversion with explicit provenance."""
+    if detail not in ("full", "compact"):
+        raise EnvelopeError("INVALID_DETAIL", "detail must be 'full' or 'compact'", context={"valid_values": ["full", "compact"]})
     if target_format not in VALID_TARGET_FORMATS:
         raise EnvelopeError(
             "INVALID_CONVERSION_OPTION",
@@ -457,6 +502,7 @@ def convert_spatial_envelope(
                 "geometry": geom,
                 "dimensions": dims if preserve_dimensions else {},
                 "temporal": item["temporal"],
+                "delegation": item["delegation"],
                 "properties": item["properties"],
                 "provenance": provenance,
             })
@@ -478,6 +524,8 @@ def convert_spatial_envelope(
                 props["_tilbit_dimensions"] = dims
             if any(v is not None for v in item["temporal"].values()):
                 props["_tilbit_temporal"] = item["temporal"]
+            if item["delegation"] is not None:
+                props["_tilbit_delegation"] = item["delegation"]
             coords = (
                 [round(lon, 7), round(lat, 7)]
                 if target_format == "2d_geojson" or h_m is None
@@ -492,11 +540,65 @@ def convert_spatial_envelope(
                 "properties": props,
             })
 
+    cov_status = "full"
+    if counts["unavailable_count"] > 0:
+        cov_status = "outside_coverage" if counts["unavailable_count"] == len(results) else "partial"
+    pure_lossless = (
+        cov_status == "full"
+        and counts["lossless_count"] == len(results)
+        and counts["synthesized_count"] == 0
+        and counts["lossy_count"] == 0
+    )
+    autonomy = build_autonomy(
+        coverage_status=cov_status,
+        advisory_only=not pure_lossless,
+        vertical_accuracy_note=(
+            "Lossless closed-form GRS80/ITRF2020 deterministic transform (<0.001 m round-trip)."
+            if pure_lossless
+            else "One or more coordinates outside USGS 3DEP coverage (h_m kept null)."
+            if counts["unavailable_count"] > 0
+            else "Lossy 2D projection dropped vertical/N-D dimensions."
+            if counts["lossy_count"] > 0
+            else "Edge synthesized Z uses USGS 3DEP orthometric meters (NAVD88, ~1.5 m accuracy); advisory only."
+        ),
+        horizontal_accuracy_m=0.001 if pure_lossless else None,
+        safe_for_autonomous_action=pure_lossless,
+    )
+
+    if detail == "compact":
+        compact_items = []
+        for r in results:
+            anc = r.get("anchor", r)
+            prov = r.get("provenance") or (r.get("properties") or {}).get("_tilbit_provenance") or {}
+            compact_items.append({
+                "id": r.get("id"),
+                "morton_114": anc.get("morton_114"),
+                "lon_deg": anc.get("lon_deg"),
+                "lat_deg": anc.get("lat_deg"),
+                "h_m": anc.get("h_m"),
+                "conversion_mode": prov.get("conversion_mode"),
+                "delegation": r.get("delegation"),
+            })
+        payload: dict[str, Any] = {
+            "schema": "tilbit.compact_handoff/v1",
+            "source_schema": CONVERT_RESPONSE_SCHEMA,
+            "version": VERSION,
+            "detail": "compact",
+            "count": len(results),
+            "morton_114": compact_items[0]["morton_114"] if compact_items else None,
+            "summary": counts,
+            "autonomy": autonomy,
+            "items": compact_items,
+        }
+        payload["content_sha256"] = canonical_sha256_hex(payload)
+        return payload
+
     return {
         "schema": CONVERT_RESPONSE_SCHEMA,
         "version": VERSION,
         "target_format": target_format,
         "count": len(results),
+        "autonomy": autonomy,
         "results": results,
         "summary": counts,
     }
@@ -508,6 +610,7 @@ def enrich_spatial_features(
     layers: list[str] | None = None,
     radius_m: float = 1000.0,
     output_format: str = "tilbit_envelope",
+    detail: str = "full",
     elevation_lookup: Callable[[float, float], float | None] | None = None,
 ) -> dict[str, Any]:
     """Stateless batch enrichment of 2D/3D/N-D inputs into tilbit.envelope/v1 or GeoJSON."""
@@ -515,6 +618,8 @@ def enrich_spatial_features(
     bad = [ly for ly in req_layers if ly not in VALID_ENRICH_LAYERS]
     if bad:
         raise EnvelopeError("INVALID_LAYERS", f"Unknown layer(s): {', '.join(bad)}", context={"valid_layers": list(VALID_ENRICH_LAYERS)})
+    if detail not in ("full", "compact"):
+        raise EnvelopeError("INVALID_DETAIL", "detail must be 'full' or 'compact'", context={"valid_values": ["full", "compact"]})
     if output_format not in ("tilbit_envelope", "geojson"):
         raise EnvelopeError("INVALID_CONVERSION_OPTION", f"Unsupported output_format: {output_format!r}", context={"valid_values": ["tilbit_envelope", "geojson"]})
     if not (50.0 <= float(radius_m) <= 10000.0):
@@ -547,6 +652,47 @@ def enrich_spatial_features(
                 "elevation_ft",
                 {"value": round(h * 3.280839895, 4), "unit": "ft", "kind": "scalar", "source": env["provenance"]["source"]},
             )
+
+    unavail = converted["summary"]["unavailable_count"]
+    enrich_cov = "outside_coverage" if unavail == len(envelopes) else ("partial" if unavail > 0 else "full")
+    enrich_autonomy = build_autonomy(
+        coverage_status=enrich_cov,
+        advisory_only=True,
+        vertical_accuracy_note=(
+            "All coordinates outside US 3DEP elevation coverage (h_m kept null)."
+            if enrich_cov == "outside_coverage"
+            else "Enriched federal layers (USGS 3DEP NAVD88 ~1.5 m) are advisory only."
+        ),
+        horizontal_accuracy_m=None,
+        safe_for_autonomous_action=False,
+    )
+
+    if detail == "compact":
+        compact_items = [
+            {
+                "id": e.get("id"),
+                "morton_114": e["anchor"]["morton_114"],
+                "lon_deg": e["anchor"]["lon_deg"],
+                "lat_deg": e["anchor"]["lat_deg"],
+                "h_m": e["anchor"]["h_m"],
+                "conversion_mode": e["provenance"]["conversion_mode"],
+                "delegation": e.get("delegation"),
+            }
+            for e in envelopes
+        ]
+        payload_e: dict[str, Any] = {
+            "schema": "tilbit.compact_handoff/v1",
+            "source_schema": ENRICH_RESPONSE_SCHEMA,
+            "version": VERSION,
+            "detail": "compact",
+            "count": len(envelopes),
+            "morton_114": compact_items[0]["morton_114"] if compact_items else None,
+            "summary": converted["summary"],
+            "autonomy": enrich_autonomy,
+            "items": compact_items,
+        }
+        payload_e["content_sha256"] = canonical_sha256_hex(payload_e)
+        return payload_e
 
     if output_format == "geojson":
         features = [
@@ -581,6 +727,7 @@ def enrich_spatial_features(
         "layers": req_layers,
         "radius_m": float(radius_m),
         "count": len(envelopes),
+        "autonomy": enrich_autonomy,
         "results": envelopes,
         "summary": converted["summary"],
     }

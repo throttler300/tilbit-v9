@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
-  <h1>Tilbit public query (v0.3.0)</h1>
-  <p><strong>Live v0.3.0 Gateway:</strong> <a href="https://tilbit-v9-query.bfurrow26.workers.dev/health">/health</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&amp;lon=-122.34&amp;radius_m=1500">/point</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&amp;layers=populated_places,airports&amp;format=geojson">/area (GeoJSON)</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json">/openapi.json</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt">/llms.txt</a></p>
+  <h1>Tilbit public query (v0.4.0)</h1>
+  <p><strong>Live v0.4.0 Gateway:</strong> <a href="https://tilbit-v9-query.bfurrow26.workers.dev/health">/health</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&amp;lon=-122.34&amp;radius_m=1500">/point</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&amp;layers=populated_places,airports&amp;format=geojson">/area (GeoJSON)</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json">/openapi.json</a> · <a href="https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt">/llms.txt</a></p>
   <p>Ask for a point by longitude and latitude, or for an area by bounding box. No install, no PostgreSQL, no paid host. Results come from live USGS elevation, FEMA flood, and USDA soil sources, converted to ITRF2020 ECEF.</p>
   <p>Point: <code>?lon=-87.6298&amp;lat=41.8781</code>. Area: <code>?west=-87.66&amp;south=41.86&amp;east=-87.60&amp;north=41.90</code>.</p>
   <p>This page computes the query in the browser with JavaScript. A client that does not run JavaScript receives only this HTML. Published area results that a plain download can read are listed at <a href="areas/index.json">areas/index.json</a>. Those files answer only the areas that were published. They do not compute a new area.</p>

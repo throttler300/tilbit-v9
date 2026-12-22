@@ -1,14 +1,15 @@
 import { RevocationWitness, isWitnessPath, forwardToWitness } from "./revocation_witness.js";
-import { handleConvert, handleEnrich } from "./envelope.js";
+import { handleConvert, handleEnrich, encodeMorton114Hex } from "./envelope.js";
+import { wellKnownTilbit, handleRemoteMcp, buildAutonomy, canonicalSha256Hex } from "./mesh.js";
 // Tilbit v9 Gateway Worker (v0.2.0): Universal /point & /area spatial query + dynamic edge filtering
 // + GeoJSON (RFC 7946) + OpenAPI 3.1 / llms.txt discovery + off-host SQLite DO RevocationWitness.
 // Zero install, zero SDK lock-in, CORS-enabled for everyday users, GIS tools, web apps, and AI agents.
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const A = 6378137.0;
 const F = 1 / 298.257222101;
 const E2 = 2 * F - F * F;
-const UA = { "User-Agent": "tilbit-v9-gateway/0.3.0 (+https://github.com/throttler300/tilbit-v9)" };
+const UA = { "User-Agent": "tilbit-v9-gateway/0.4.0 (+https://github.com/throttler300/tilbit-v9)" };
 
 const ALL_LAYERS = [
   "elevation",
@@ -54,19 +55,19 @@ const USER_PROFILES = {
 const ALLOWED_AREA_PARAMS = new Set([
   "west", "south", "east", "north", "bbox",
   "layers", "sources", "user_id", "include_fields", "exclude_fields",
-  "max_records", "include_ecef", "format",
+  "max_records", "include_ecef", "format", "detail",
 ]);
 
 const ALLOWED_POINT_PARAMS = new Set([
   "lat", "lon", "radius_m",
   "layers", "sources", "user_id", "include_fields", "exclude_fields",
-  "max_records", "include_ecef", "format",
+  "max_records", "include_ecef", "format", "detail",
 ]);
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id",
 };
 
 function ecef(lon, lat, h) {
@@ -287,6 +288,15 @@ function parseFilterParams(p, allowedSet) {
     max_records = n;
   }
 
+  let detail = "full";
+  if (p.has("detail") && p.get("detail").trim() !== "") {
+    const d = p.get("detail").trim().toLowerCase();
+    if (d !== "full" && d !== "compact") {
+      return { error: errJson("INVALID_DETAIL", "detail must be full or compact", 400, { valid_values: ["full", "compact"] }) };
+    }
+    detail = d;
+  }
+
   let format = "json";
   if (p.has("format") && p.get("format").trim() !== "") {
     const f = p.get("format").trim().toLowerCase();
@@ -305,6 +315,7 @@ function parseFilterParams(p, allowedSet) {
       max_records,
       include_ecef,
       format,
+      detail,
     },
   };
 }
@@ -655,6 +666,38 @@ async function runSpatialQuery(west, south, east, north, env, filter, extraMeta 
     layers: layersOut,
   };
 
+  const elevOk = body.summary && body.summary.elevation_m !== null && body.summary.elevation_m !== undefined;
+  const covStatus = !body.all_upstream_sources_ok
+    ? (elevOk ? "partial" : "outside_coverage")
+    : (body.query_kind === "point" && body.layers && body.layers.coarse_elevation_ned && !elevOk ? "outside_coverage" : "full");
+  body.autonomy = buildAutonomy({
+    coverageStatus: covStatus,
+    advisoryOnly: true,
+    verticalAccuracyNote: elevOk
+      ? "USGS 3DEP orthometric elevation (NAVD88, ~1.5 m accuracy); federal flood/soil/open layers are advisory only."
+      : "No 3DEP elevation returned for this coordinate (outside US coverage or layer not requested).",
+    horizontalAccuracyM: null,
+    safeForAutonomousAction: false,
+  });
+
+  if (filter.detail === "compact") {
+    const cLon = body.point ? body.point.lon_deg : (west + east) / 2;
+    const cLat = body.point ? body.point.lat_deg : (south + north) / 2;
+    const cH = elevOk ? Number(body.summary.elevation_m) : 0;
+    const [ex, ey, ez] = ecef(cLon, cLat, cH);
+    const compact = {
+      schema: "tilbit.compact_handoff/v1",
+      query_kind: body.query_kind,
+      version: VERSION,
+      detail: "compact",
+      morton_114: elevOk ? encodeMorton114Hex(ex, ey, ez) : null,
+      center: { lon_deg: r6(cLon), lat_deg: r6(cLat), elevation_m: elevOk ? body.summary.elevation_m : null },
+      summary: body.summary,
+      autonomy: body.autonomy,
+    };
+    compact.content_sha256 = await canonicalSha256Hex(compact);
+    return json(compact, httpStatus);
+  }
   if (filter.format === "geojson") {
     return json(toGeoJson(body), httpStatus, { "Content-Type": "application/geo+json; charset=utf-8" });
   }
@@ -683,6 +726,8 @@ function openApiDoc(origin) {
     },
     servers: [{ url: origin }],
     paths: {
+      "/.well-known/tilbit.json": { get: { summary: "Zero-human machine self-discovery manifest (transports, schemas, autonomy contract, limits)", responses: { "200": { description: "Discovery manifest JSON" } } } },
+      "/mcp": { post: { summary: "Zero-install Remote Streamable HTTP MCP (JSON-RPC 2.0: initialize, ping, tools/list, tools/call)", responses: { "200": { description: "JSON-RPC 2.0 MCP response" }, "202": { description: "Notification accepted" } } } },
       "/health": { get: { summary: "Gateway health & capability check", responses: { "200": { description: "OK" } } } },
       "/point": {
         get: {
@@ -759,6 +804,9 @@ function llmsTxt(origin) {
   GET ${origin}/area?west=-122.40&south=47.50&east=-122.30&north=47.58&user_id=us-west-aviation
 
 ## Discovery & Standards
+- Zero-Human Self-Discovery: ${origin}/.well-known/tilbit.json
+- Zero-Install Remote Streamable HTTP MCP: POST ${origin}/mcp
+- Compact Verifiable Handoff: add detail=compact on /point, /area, POST /convert, POST /enrich (returns morton_114 + content_sha256 + autonomy block)
 - OpenAPI 3.1: ${origin}/openapi.json
 - Health: ${origin}/health
 - Valid layers: ${ALL_LAYERS.join(", ")}
@@ -777,6 +825,8 @@ const USAGE = {
     area: "GET /area?bbox=<w,s,e,n>  OR  GET /area?west=&south=&east=&north=",
     convert: "POST /convert (2D <-> 3D <-> N-D deterministic conversion)",
     enrich: "POST /enrich (batch 3D + federal context enrichment)",
+    discovery: "GET /.well-known/tilbit.json",
+    mcp_http: "POST /mcp (Remote Streamable HTTP MCP)",
     health: "GET /health",
     openapi: "GET /openapi.json",
     llms: "GET /llms.txt",
@@ -808,10 +858,58 @@ export default {
     if (request.method === "POST" && url.pathname === "/enrich") {
       return handleEnrich(request, env, { json, errJson, fetchJsonRetry, pointToBbox, openLayers, version: VERSION });
     }
+    if (request.method === "POST" && url.pathname === "/mcp") {
+      return handleRemoteMcp(request, env, {
+        json,
+        corsHeaders: CORS_HEADERS,
+        version: VERSION,
+        execPoint: async (args, e) => {
+          const lat = Number(args.lat), lon = Number(args.lon);
+          const radiusM = args.radius_m != null ? Number(args.radius_m) : 1000;
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+            return errJson("INVALID_COORDS", "lat must be in [-90,90] and lon in [-180,180]", 400);
+          }
+          if (!Number.isFinite(radiusM) || radiusM < 50 || radiusM > 10000) {
+            return errJson("INVALID_RADIUS", "radius_m must be between 50 and 10000", 400);
+          }
+          const qs = new URLSearchParams();
+          if (Array.isArray(args.layers) && args.layers.length) qs.set("layers", args.layers.join(","));
+          if (args.detail) qs.set("detail", String(args.detail));
+          const parsed = parseFilterParams(qs, ALLOWED_POINT_PARAMS);
+          if (parsed.error) return parsed.error;
+          const [w, s, ea, n] = pointToBbox(lat, lon, radiusM);
+          return runSpatialQuery(w, s, ea, n, e, parsed.filter, { query_kind: "point", point: { lat_deg: lat, lon_deg: lon, radius_m: radiusM } });
+        },
+        execArea: async (args, e) => {
+          if (!Array.isArray(args.bbox) || args.bbox.length !== 4) return errJson("INVALID_BBOX", "bbox must be [west,south,east,north]", 400);
+          const [w, s, ea, n] = args.bbox.map(Number);
+          if (![w, s, ea, n].every(Number.isFinite) || !(w < ea && s < n) || ea - w > 0.25 + 1e-12 || n - s > 0.25 + 1e-12) {
+            return errJson("INVALID_BBOX", "bbox must be valid and <= 0.25 deg per side", 400);
+          }
+          const qs = new URLSearchParams();
+          if (Array.isArray(args.layers) && args.layers.length) qs.set("layers", args.layers.join(","));
+          if (args.max_records != null) qs.set("max_records", String(args.max_records));
+          if (args.format) qs.set("format", String(args.format));
+          if (args.detail) qs.set("detail", String(args.detail));
+          const parsed = parseFilterParams(qs, ALLOWED_AREA_PARAMS);
+          if (parsed.error) return parsed.error;
+          return runSpatialQuery(w, s, ea, n, e, parsed.filter, { query_kind: "area" });
+        },
+        execConvert: async (args) => {
+          const fakeReq = new Request(url.origin + "/convert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
+          return handleConvert(fakeReq, { json, errJson, fetchJsonRetry, version: VERSION });
+        },
+        execEnrich: async (args, e) => {
+          const fakeReq = new Request(url.origin + "/enrich", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
+          return handleEnrich(fakeReq, e, { json, errJson, fetchJsonRetry, pointToBbox, openLayers, version: VERSION });
+        },
+      });
+    }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return errJson("METHOD_NOT_ALLOWED", "Only GET, HEAD, POST (/convert, /enrich, /v1/witness/*), and OPTIONS are supported", 405);
     }
 
+    if (url.pathname === "/.well-known/tilbit.json") return json(wellKnownTilbit(url.origin, VERSION, ALL_LAYERS, Object.keys(USER_PROFILES)), 200);
     if (url.pathname === "/health") {
       return json({
         status: "ok",
@@ -819,7 +917,7 @@ export default {
         version: VERSION,
         crs: "ITRF2020",
         revocation_witness_bound: Boolean(env && env.REVOCATION_WITNESS),
-        capabilities: ["point", "area", "convert", "enrich", "universal_envelope_v1", "dynamic_filtering", "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness"],
+        capabilities: ["point", "area", "convert", "enrich", "universal_envelope_v1", "remote_mcp_http", "well_known_discovery", "compact_handoff", "autonomy_contract", "delegation_hook", "dynamic_filtering", "geojson", "openapi_3_1", "llms_txt", "cors", "off_host_revocation_witness"],
         valid_layers: ALL_LAYERS,
         valid_profiles: Object.keys(USER_PROFILES),
       }, 200, { "Cache-Control": "no-store" });
