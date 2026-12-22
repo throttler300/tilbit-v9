@@ -26,7 +26,7 @@ from tilbit_v9.user_filters import (
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"
-PUBLIC_PLACES = REPO / "public" / "natural-earth-places.json"
+PUBLIC_PLACES = REPO / "workers" / "tilbit-v9-query" / "assets" / "natural-earth-places.json"
 DOCS_FILTERS = REPO / "docs" / "filters"
 SANDBOX_BBOX = (-92.82, 42.88, -92.78, 42.91)
 

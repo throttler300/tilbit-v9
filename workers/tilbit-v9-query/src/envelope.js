@@ -93,6 +93,34 @@ export function encodeMorton114Hex(x, y, z) {
   return "0x" + code.toString(16).padStart(29, "0");
 }
 
+const BASE32HEX_ALPHABET = "0123456789abcdefghijklmnopqrstuv";
+
+function roundHalfToEven(val) {
+  const f = Math.floor(val);
+  const diff = val - f;
+  if (diff > 0.5) return f + 1;
+  if (diff < 0.5) return f;
+  return f % 2 === 0 ? f : f + 1;
+}
+
+export function encodeMorton114Base32(x, y, z) {
+  // Exact 100% bit-for-bit parity with src/tilbit_v9/tier1/geodesy.py:encode_morton_114
+  const qx = BigInt(roundHalfToEven((x + 10000000.0) * 10000.0));
+  const qy = BigInt(roundHalfToEven((y + 10000000.0) * 10000.0));
+  const qz = BigInt(roundHalfToEven((z + 10000000.0) * 10000.0));
+  let m = 0n;
+  for (let b = 37n; b >= 0n; b--) {
+    m = (m << 3n) | (((qx >> b) & 1n) << 2n) | (((qy >> b) & 1n) << 1n) | ((qz >> b) & 1n);
+  }
+  const val = m << 1n;
+  let out = "";
+  for (let i = 0; i < 23; i++) {
+    out += BASE32HEX_ALPHABET[Number((val >> BigInt(5 * (22 - i))) & 0x1fn)];
+  }
+  return out;
+}
+
+
 
 function normalizeDelegation(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;

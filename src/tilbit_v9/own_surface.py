@@ -187,7 +187,7 @@ def run_user_filters(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Tilbit own surface publish")
-    ap.add_argument("--source", default="public/natural-earth-places.json")
+    ap.add_argument("--source", default="workers/tilbit-v9-query/assets/natural-earth-places.json")
     ap.add_argument("--out", default="docs/contributions")
     ap.add_argument("--country", default=None)
     ap.add_argument("--publish-users", action="store_true", help="Publish per-end-user tailored static JSON outputs.")

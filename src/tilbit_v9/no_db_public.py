@@ -64,7 +64,11 @@ _FEET_TO_METERS = 0.3048
 
 
 def _public_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "public"
+    root = Path(__file__).resolve().parents[2]
+    assets = root / "workers" / "tilbit-v9-query" / "assets"
+    if (assets / "ingested-sources.json").exists():
+        return assets
+    return root / "public"
 
 
 def _open_layers_for_bbox(bbox: tuple[float, float, float, float]) -> dict[str, Any]:
@@ -74,7 +78,7 @@ def _open_layers_for_bbox(bbox: tuple[float, float, float, float]) -> dict[str, 
     by_file = {item["file"]: item for item in sources.get("datasets", [])}
     out: dict[str, Any] = {}
     for layer_id, rel in _OPEN_DATASETS:
-        path = _public_dir().parent / rel
+        path = _public_dir() / Path(rel).name
         doc = json.loads(path.read_text())
         meta = by_file.get(rel, {})
         records = []

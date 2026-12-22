@@ -1,0 +1,209 @@
+{
+  "schema": "tilbit.golden_vectors/v1",
+  "crs": "ITRF2020",
+  "ellipsoid": "GRS80",
+  "morton_bits": 114,
+  "morton_grid_m": 0.0001,
+  "ecef_tolerance_m": 1e-06,
+  "geodetic_roundtrip_deg_tol": 1e-08,
+  "geodetic_roundtrip_m_tol": 0.0001,
+  "vectors": [
+    {
+      "id": "hoover_dam_surface",
+      "region": "US",
+      "category": "surface",
+      "lon_deg": -114.7377,
+      "lat_deg": 36.016,
+      "h_m": 376.0,
+      "expected": {
+        "x_ecef_m": -2161479.0054255757,
+        "y_ecef_m": -4691258.992983053,
+        "z_ecef_m": 3729848.907595096,
+        "morton_114": "2mt4ub9i98p4j758nqejsf0"
+      }
+    },
+    {
+      "id": "seattle_port",
+      "region": "US",
+      "category": "surface",
+      "lon_deg": -122.34,
+      "lat_deg": 47.54,
+      "h_m": 5.0,
+      "expected": {
+        "x_ecef_m": -2307522.871942251,
+        "y_ecef_m": -3644504.529938914,
+        "z_ecef_m": 4682504.80104984,
+        "morton_114": "64jjd8tj85qhpdbinfvh38s"
+      }
+    },
+    {
+      "id": "iowa_farm_surface",
+      "region": "US",
+      "category": "surface",
+      "lon_deg": -92.8063,
+      "lat_deg": 42.8936,
+      "h_m": 295.4,
+      "expected": {
+        "x_ecef_m": -229141.81884051213,
+        "y_ecef_m": -4674610.311097953,
+        "z_ecef_m": 4319050.624316767,
+        "morton_114": "65k67ljv5n2ihundhtodigm"
+      }
+    },
+    {
+      "id": "manhattan_subway_underground",
+      "region": "US",
+      "category": "underground",
+      "lon_deg": -74.0134,
+      "lat_deg": 40.7127,
+      "h_m": -25.0,
+      "expected": {
+        "x_ecef_m": 1333394.1307331752,
+        "y_ecef_m": -4654205.84197946,
+        "z_ecef_m": 4138275.5145810726,
+        "morton_114": "6ck0vq4f8af2pqnoc91p7ao"
+      }
+    },
+    {
+      "id": "manhattan_one_wtc_spire",
+      "region": "US",
+      "category": "high_altitude",
+      "lon_deg": -74.0134,
+      "lat_deg": 40.7127,
+      "h_m": 541.0,
+      "expected": {
+        "x_ecef_m": 1333512.2888280049,
+        "y_ecef_m": -4654618.27224487,
+        "z_ecef_m": 4138644.697382407,
+        "morton_114": "6ck0vq4f8k5s0udml6qmvdg"
+      }
+    },
+    {
+      "id": "monterey_canyon_seafloor",
+      "region": "US_offshore",
+      "category": "underground",
+      "lon_deg": -122.25,
+      "lat_deg": 36.75,
+      "h_m": -4000.0,
+      "expected": {
+        "x_ecef_m": -2728603.8684486616,
+        "y_ecef_m": -4324575.395023673,
+        "z_ecef_m": 3792806.3018850717,
+        "morton_114": "64ga9jnsa8s5lp5up6ae1hi"
+      }
+    },
+    {
+      "id": "crustal_quake_hypocenter",
+      "region": "US_offshore",
+      "category": "underground",
+      "lon_deg": -122.25,
+      "lat_deg": 36.75,
+      "h_m": -15000.0,
+      "expected": {
+        "x_ecef_m": -2723900.70112943,
+        "y_ecef_m": -4317121.325965641,
+        "z_ecef_m": 3786224.7312787944,
+        "morton_114": "64ga9nc4sqiccavd89m5soa"
+      }
+    },
+    {
+      "id": "zurich_europe",
+      "region": "non_US",
+      "category": "surface",
+      "lon_deg": 8.5417,
+      "lat_deg": 47.3769,
+      "h_m": 408.0,
+      "expected": {
+        "x_ecef_m": 4279227.806523652,
+        "y_ecef_m": 642719.2221523882,
+        "z_ecef_m": 4670540.878428355,
+        "morton_114": "l41h5cndi4ame3980r89q98"
+      }
+    },
+    {
+      "id": "tokyo_asia",
+      "region": "non_US",
+      "category": "surface",
+      "lon_deg": 139.6917,
+      "lat_deg": 35.6895,
+      "h_m": 40.0,
+      "expected": {
+        "x_ecef_m": -3954869.0631770194,
+        "y_ecef_m": 3354957.9490866913,
+        "z_ecef_m": 3700288.123619178,
+        "morton_114": "1vvcie8r031m6dgdd4dtc54"
+      }
+    },
+    {
+      "id": "sydney_oceania",
+      "region": "non_US",
+      "category": "surface",
+      "lon_deg": 151.2093,
+      "lat_deg": -33.8688,
+      "h_m": 19.0,
+      "expected": {
+        "x_ecef_m": -4646065.097937519,
+        "y_ecef_m": 2553213.9401350245,
+        "z_ecef_m": -3534382.976382904,
+        "morton_114": "1fpc9met9e8r6au5nicjfkc"
+      }
+    },
+    {
+      "id": "sao_paulo_south_america",
+      "region": "non_US",
+      "category": "surface",
+      "lon_deg": -46.6333,
+      "lat_deg": -23.5505,
+      "h_m": 760.0,
+      "expected": {
+        "x_ecef_m": 4017481.5218942333,
+        "y_ecef_m": -4253316.604736848,
+        "z_ecef_m": -2533027.8406224805,
+        "morton_114": "gkge7o0bh8ooark3fdmv92s"
+      }
+    },
+    {
+      "id": "commercial_airspace_10km",
+      "region": "US",
+      "category": "high_altitude",
+      "lon_deg": -87.9073,
+      "lat_deg": 41.9742,
+      "h_m": 10000.0,
+      "expected": {
+        "x_ecef_m": 173684.7245533018,
+        "y_ecef_m": -4753178.239403018,
+        "z_ecef_m": 4250161.744957356,
+        "morton_114": "65km1qnttudk70isvvg25rg"
+      }
+    },
+    {
+      "id": "leo_satellite_408km",
+      "region": "global",
+      "category": "high_altitude",
+      "lon_deg": 0.0,
+      "lat_deg": 0.0,
+      "h_m": 408000.0,
+      "expected": {
+        "x_ecef_m": 6786137.0,
+        "y_ecef_m": 0.0,
+        "z_ecef_m": 0.0,
+        "morton_114": "hhvs64e10tu3e6vjo0g1000"
+      }
+    }
+  ],
+  "nd_passthrough_vector": {
+    "id": "nd_arbitrary_sensor_passthrough",
+    "lon_deg": -92.8063,
+    "lat_deg": 42.8936,
+    "h_m": 295.4,
+    "extra_dimensions": {
+      "soil_moisture_pct": 24.7,
+      "captured_at_iso": "2026-12-22T18:00:00Z",
+      "sensor_vendor": "autonomous-rover-v3",
+      "nested_meta": {
+        "pass": 2,
+        "verified": true
+      }
+    }
+  }
+}

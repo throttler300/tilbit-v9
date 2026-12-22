@@ -1,0 +1,69 @@
+{
+  "schema": "tilbit.contract/v1",
+  "service": "tilbit-v9-gateway",
+  "version": "0.4.0",
+  "crs": "ITRF2020",
+  "ellipsoid": "GRS80",
+  "envelope_schema": "tilbit.envelope/v1",
+  "compact_schema": "tilbit.compact_handoff/v1",
+  "morton_bits": 114,
+  "morton_grid_m": 0.0001,
+  "extensibility_kernel": {
+    "principle": "TCP/IP-style minimal domain-agnostic 3D addressing kernel",
+    "guarantees": [
+      "Deterministic ITRF2020/ECEF + Morton-114 3D spatial addressing",
+      "Arbitrary N-D attribute and sensor payload passthrough without schema lock-in",
+      "Verifiable source, license, and canonical content_sha256 provenance",
+      "Piecewise adoption: L1 public read, L2 write, L3 encrypt/share/off-host revoke",
+      "Zero-install open standards (HTTP GET/POST, RFC 7946 GeoJSON, OpenAPI 3.1, Remote HTTP MCP)"
+    ]
+  },
+  "security_limits": {
+    "max_body_bytes": 262144,
+    "rate_limit_window_ms": 60000,
+    "rate_limit_max_requests": 120,
+    "max_bbox_deg": 0.25,
+    "point_radius_m_min": 50,
+    "point_radius_m_max": 10000
+  },
+  "endpoints": [
+    "GET /",
+    "GET /health",
+    "GET /.well-known/tilbit.json",
+    "GET /metrics/summary",
+    "GET /openapi.json",
+    "GET /llms.txt",
+    "GET /point",
+    "GET /area",
+    "POST /convert",
+    "POST /enrich",
+    "POST /mcp",
+    "GET /v1/revocation",
+    "POST /v1/witness/key",
+    "POST /v1/witness/register",
+    "POST /v1/witness/revoke"
+  ],
+  "valid_layers": [
+    "elevation",
+    "flood",
+    "soil",
+    "populated_places",
+    "airports",
+    "ports",
+    "faa_obstacles",
+    "census_roads"
+  ],
+  "valid_profiles": [
+    "us-west-aviation",
+    "us-east-ops",
+    "europe-capitals"
+  ],
+  "synced_files": [
+    "pyproject.toml",
+    "server.json",
+    "manifest.json",
+    "src/tilbit_v9/envelope.py",
+    "src/tilbit_v9/mcp_server.py",
+    "workers/tilbit-v9-query/src/constants.js"
+  ]
+}
