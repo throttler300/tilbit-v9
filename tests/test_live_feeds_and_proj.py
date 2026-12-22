@@ -226,7 +226,7 @@ def test_public_data_capture_live_mode_caches_permanently() -> None:
 
 def test_live_federal_feeds_smoke_greene_ia_and_austin_tx() -> None:
     """Real unauthenticated HTTP smoke test against US federal APIs."""
-    client = LiveFederalFeedsClient(timeout_sec=15.0, max_retries=1)
+    client = LiveFederalFeedsClient(timeout_sec=32.0, max_retries=2)
 
     # Greene, IA (42.895, -92.801)
     fema_ia = client.fetch_fema_nfhl(lon_deg=-92.801, lat_deg=42.895)

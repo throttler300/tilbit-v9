@@ -61,9 +61,11 @@ def _ingest_surface_records(source: Path) -> tuple[dict[str, Any], dict[str, Any
     labels = [f["properties"] for f in gj["features"]]
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        sub_file = tmp_path / "surface-submission.geojson"
-        sub_file.write_text(json.dumps(gj))
         intake = tmp_path / "intake"
+        inbox = intake / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        sub_file = inbox / "surface-submission.geojson"
+        sub_file.write_text(json.dumps(gj))
         sub = submit_public_dataset(
             sub_file,
             intake_root=intake,
