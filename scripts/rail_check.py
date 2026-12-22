@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VALID_LOCK_VERSION = "v2"
+VALID_LOCK_VERSION = "v3"
 
 FORBIDDEN_PATTERNS = [
     (r'CHARGES_ENABLED\s*=\s*["\']?true["\']?', "MATT-GATE VIOLATION: CHARGES_ENABLED set to true without v2+ lock approval"),

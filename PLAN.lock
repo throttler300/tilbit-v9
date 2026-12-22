@@ -1,5 +1,5 @@
 {
-  "version": "v2",
+  "version": "v3",
   "approved": "Matt Rottler, 2026-12-22 3:59 PM CT (pre-approval, \"Create the plan, execute the build\")",
   "locked_at_ct": "2026-12-22T16:17:00-06:00",
   "ceiling_capability_count": 32,
@@ -98,6 +98,30 @@
       "done_proofs": [
         "python3 scripts/usage_sensor.py --json",
         "python3 scripts/rail_check.py --verify-lock"
+      ]
+    },
+    "stage-1l-patch": {
+      "name": "Stage 1L Defect Patch (PL-004/005 Durable Telemetry, PL-006 Worker llms.txt, PL-007 MCP null fix)",
+      "capabilities": [
+        "DURABLE_USAGE_SENSOR",
+        "MACHINE_DISCOVERY_FIX"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/telemetry.js",
+        "workers/tilbit-v9-query/src/discovery.js",
+        "workers/tilbit-v9-query/src/mesh.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "workers/tilbit-v9-query/test/**",
+        "server.json",
+        "scripts/usage_sensor.py",
+        "tests/test_rail_check.py",
+        "tests/test_viewer_docs.py",
+        "tests/test_contract_and_parity.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/rail_check.py --verify-lock",
+        "node --test workers/tilbit-v9-query/test/parity.test.mjs",
+        "python3 scripts/usage_sensor.py --json"
       ]
     },
     "stage-2": {
@@ -252,7 +276,7 @@
       "allowlist": []
     }
   },
-  "amended_at_ct": "2026-12-22T16:33:00-06:00",
-  "amended_reason": "Matt delegated plan amendment: add Stage 1L (free public launch) after Stage 1 and require non-zero zero-AI usage sensor output for Stages 2-7.",
-  "prior_lock_version": "v1"
+  "amended_at_ct": "2026-12-22T16:56:00-06:00",
+  "amended_reason": "Bobby CEO decision (Matt delegated): add minimal stage-1l-patch allowlist to close PL-004, PL-005, PL-006, PL-007 before Stage 2.",
+  "prior_lock_version": "v2"
 }
