@@ -82,6 +82,22 @@ Live public records for Des Moines and Ames, outside that sandbox, are published
 
 https://raw.githubusercontent.com/throttler300/tilbit-v9/main/public/beyond-sandbox.json
 
+## Per-end-user filters (tailor returned data)
+
+Save per-end-user filter profiles (layers, field projection/redaction, bounding box, attributes, elevation bounds, max records) with zero PostgreSQL:
+
+```bash
+.venv/bin/python -m tilbit_v9.user_filters --config /tmp/filters.json set --user-id drone-ops --profile-json '{"base_view":"drone_hazards","exclude_fields":["morton_114"],"max_records":2}'
+.venv/bin/python -m tilbit_v9.public_query --user-id drone-ops --filter-config /tmp/filters.json
+```
+
+Published per-end-user tailored static JSON outputs (generated from the same 243-record public-domain dataset via `python -m tilbit_v9.own_surface --publish-users --out docs/filters --filter-config docs/filters/config.json`):
+
+- Index: https://throttler300.github.io/tilbit-v9/filters/index.json
+- `us-west-aviation` (Western US bbox, ECEF + place labels projected, max 5): https://throttler300.github.io/tilbit-v9/filters/us-west-aviation.json
+- `us-east-ops` (Eastern US bbox, internal intake fields redacted): https://throttler300.github.io/tilbit-v9/filters/us-east-ops.json
+- `europe-capitals` (Europe bbox, country list, Morton index only, max 4): https://throttler300.github.io/tilbit-v9/filters/europe-capitals.json
+
 # Tilbit v9 — MCP Server + Python SDK for 3D Spatial Truth
 
 ## Try it in one command (free, no PostgreSQL, no MCP client)

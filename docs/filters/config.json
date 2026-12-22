@@ -1,0 +1,77 @@
+{
+  "schema_version": "tilbit.user_filters.v1",
+  "profiles": {
+    "europe-capitals": {
+      "user_id": "europe-capitals",
+      "description": "Western/Central Europe capitals with Morton index only (no ECEF coordinates), capped at 4 records.",
+      "bbox": {
+        "west": -10,
+        "south": 35,
+        "east": 25,
+        "north": 60
+      },
+      "property_in": {
+        "country": [
+          "France",
+          "Germany",
+          "Italy",
+          "Spain",
+          "United Kingdom"
+        ]
+      },
+      "include_fields": [
+        "lat_deg",
+        "lon_deg",
+        "morton_114",
+        "properties.name",
+        "properties.country"
+      ],
+      "max_records": 4
+    },
+    "us-east-ops": {
+      "user_id": "us-east-ops",
+      "description": "Eastern US operations slice with internal intake fields redacted.",
+      "bbox": {
+        "west": -88,
+        "south": 25,
+        "east": -66,
+        "north": 46
+      },
+      "property_equals": {
+        "country": "United States of America"
+      },
+      "exclude_fields": [
+        "submission_id",
+        "source_lon_deg",
+        "source_lat_deg",
+        "source_h_m",
+        "proj_pipeline",
+        "position_index"
+      ],
+      "max_records": 10
+    },
+    "us-west-aviation": {
+      "user_id": "us-west-aviation",
+      "description": "Western US aviation slice projected to lat/lon + ITRF2020 ECEF coordinates and place labels.",
+      "bbox": {
+        "west": -125,
+        "south": 32,
+        "east": -102,
+        "north": 49
+      },
+      "property_equals": {
+        "country": "United States of America"
+      },
+      "include_fields": [
+        "lat_deg",
+        "lon_deg",
+        "x_ecef_m",
+        "y_ecef_m",
+        "z_ecef_m",
+        "properties.name",
+        "properties.country"
+      ],
+      "max_records": 5
+    }
+  }
+}

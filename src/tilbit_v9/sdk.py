@@ -35,7 +35,14 @@ from tilbit_v9.tier2.growth_expansion import (
 )
 from tilbit_v9.tier2.key_broker import KeyBroker
 from tilbit_v9.tier2.public_data_capture import PublicDataCaptureEngine
+from pathlib import Path
 from tilbit_v9.tier2.storage import LocalWormObjectStore
+from tilbit_v9.user_filters import (
+    UserFilterProfile,
+    UserFilterStore,
+    apply_user_filter_to_query_result,
+    validate_user_filter_profile,
+)
 
 
 VIEW_PRESET_LAYERS: dict[str, list[str]] = {
@@ -55,6 +62,7 @@ class TilbitClient:
         store: LocalWormObjectStore | None = None,
         kek: bytes | None = None,
         public_capture: PublicDataCaptureEngine | None = None,
+        filter_config_path: str | Path | None = None,
     ) -> None:
         self.conn = conn
         self.store = LocalWormObjectStore() if store is None else store
@@ -67,6 +75,44 @@ class TilbitClient:
         self.royalties = ContributorRoyaltyEngine()
         self.viral_slices = ViralSliceManager()
         self.bounties = CoverageBountyLedger()
+        self._filter_config_path = filter_config_path
+
+    def _filter_store(self, filter_config: str | Path | None = None) -> UserFilterStore:
+        return UserFilterStore(filter_config if filter_config is not None else self._filter_config_path)
+
+    def set_user_filter(
+        self,
+        *,
+        user_id: str,
+        profile: UserFilterProfile | dict[str, Any],
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any]:
+        return self._filter_store(filter_config).set_profile(user_id, profile)
+
+    def get_user_filter(
+        self,
+        *,
+        user_id: str,
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any] | None:
+        prof = self._filter_store(filter_config).get_profile(user_id)
+        return prof.to_dict() if prof is not None else None
+
+    def delete_user_filter(
+        self,
+        *,
+        user_id: str,
+        filter_config: str | Path | None = None,
+    ) -> dict[str, Any]:
+        deleted = self._filter_store(filter_config).delete_profile(user_id)
+        return {"user_id": user_id, "deleted": deleted}
+
+    def list_user_filters(
+        self,
+        *,
+        filter_config: str | Path | None = None,
+    ) -> list[dict[str, Any]]:
+        return self._filter_store(filter_config).list_profiles()
 
     def init_sandbox(self) -> dict[str, Any]:
         """Seed the 6 pre-loaded Iowa vis=pub layers and register lazy-hydrated 3DEP LiDAR."""
@@ -96,6 +142,9 @@ class TilbitClient:
         account_id: str,
         layers: list[str] | None = None,
         view: str | None = None,
+        user_id: str | None = None,
+        filter_config: str | Path | None = None,
+        user_filter: UserFilterProfile | dict[str, Any] | None = None,
         lazy_hydrate_lidar: bool = False,
         paid_query_micro_usd: int = 0,
         contributor_account_id: str | None = None,
@@ -178,7 +227,7 @@ class TilbitClient:
                 )
                 royalty_info = asdict(accrual)
 
-        return {
+        result: dict[str, Any] = {
             "bbox": list(bbox),
             "view": view,
             "tier_a_layers": tier_a,
@@ -186,6 +235,14 @@ class TilbitClient:
             "royalty_accrual": royalty_info,
             "credit_status": credit_status,
         }
+        active_profile: UserFilterProfile | None = None
+        if user_filter is not None:
+            active_profile = validate_user_filter_profile(user_filter, user_id=user_id)
+        elif user_id is not None:
+            active_profile = self._filter_store(filter_config).require_profile(user_id)
+        if active_profile is not None:
+            result = apply_user_filter_to_query_result(result, active_profile)
+        return result
 
     # ------------------------------------------------------------------
     # 2. ingest_spatial_file (TB9S vis=enc + optional One-Toggle Exhaust)
@@ -413,6 +470,9 @@ def query_public_spatial_truth(
     account_id: str = "my-agent",
     layers: list[str] | None = None,
     view: str | None = None,
+    user_id: str | None = None,
+    filter_config: str | Path | None = None,
+    user_filter: UserFilterProfile | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the 6 public sandbox layers without a PostgreSQL connection.
 
@@ -423,12 +483,20 @@ def query_public_spatial_truth(
     """
     from tilbit_v9.no_db_public import NoDatabasePublicClient
 
-    return NoDatabasePublicClient().query_spatial_truth(
+    return NoDatabasePublicClient(filter_config_path=filter_config).query_spatial_truth(
         bbox=bbox,
         account_id=account_id,
         layers=layers,
         view=view,
+        user_id=user_id,
+        filter_config=filter_config,
+        user_filter=user_filter,
     )
+
+
+def user_filter_store(path: str | Path | None = None) -> UserFilterStore:
+    """Return a JSON file-backed UserFilterStore (zero PostgreSQL)."""
+    return UserFilterStore(path)
 
 
 

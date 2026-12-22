@@ -56,6 +56,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "layers": {"type": "array", "items": {"type": "string"}},
                 "view": {"type": "string", "enum": ["drone_hazards", "as_applied_audit", "elevation_profile"]},
+                "user_id": {"type": "string", "description": "Optional end-user id whose saved filter profile tailors returned records."},
+                "filter_config": {"type": "string", "description": "Optional path to per-end-user filter config JSON file."},
                 "lazy_hydrate_lidar": {"type": "boolean", "default": False},
                 "paid_query_micro_usd": {"type": "integer", "default": 0},
                 "contributor_account_id": {"type": "string"},
@@ -198,6 +200,53 @@ FALLBACK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "required": ["path", "source", "license"],
         },
     },
+    {
+        "name": "set_user_filter",
+        "description": "Save a validated per-end-user filter profile (layers, fields, bbox, attributes, elevation bounds, max_records).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "profile": {"type": "object"},
+                "filter_config": {"type": "string"},
+            },
+            "required": ["user_id", "profile"],
+        },
+    },
+    {
+        "name": "get_user_filter",
+        "description": "Retrieve a saved per-end-user filter profile by user_id.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "filter_config": {"type": "string"},
+            },
+            "required": ["user_id"],
+        },
+    },
+    {
+        "name": "delete_user_filter",
+        "description": "Delete a saved per-end-user filter profile by user_id.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "filter_config": {"type": "string"},
+            },
+            "required": ["user_id"],
+        },
+    },
+    {
+        "name": "list_user_filters",
+        "description": "List all saved per-end-user filter profiles.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "filter_config": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -285,6 +334,8 @@ class TilbitMCPServer:
                 account_id=str(args.get("account_id") or "anonymous-public-agent"),
                 layers=args.get("layers"),
                 view=args.get("view"),
+                user_id=args.get("user_id"),
+                filter_config=args.get("filter_config"),
                 lazy_hydrate_lidar=bool(args.get("lazy_hydrate_lidar", False)),
                 paid_query_micro_usd=int(args.get("paid_query_micro_usd", 0)),
                 contributor_account_id=args.get("contributor_account_id"),
@@ -367,6 +418,27 @@ class TilbitMCPServer:
                     "record_count": stored["record_count"],
                 })
             return out
+        if tool_name == "set_user_filter":
+            saved = self.client.set_user_filter(
+                user_id=args["user_id"],
+                profile=args["profile"],
+                filter_config=args.get("filter_config"),
+            )
+            return {"status": "saved", "profile": saved}
+        if tool_name == "get_user_filter":
+            prof = self.client.get_user_filter(
+                user_id=args["user_id"],
+                filter_config=args.get("filter_config"),
+            )
+            return {"user_id": args["user_id"], "found": prof is not None, "profile": prof}
+        if tool_name == "delete_user_filter":
+            return self.client.delete_user_filter(
+                user_id=args["user_id"],
+                filter_config=args.get("filter_config"),
+            )
+        if tool_name == "list_user_filters":
+            profiles = self.client.list_user_filters(filter_config=args.get("filter_config"))
+            return {"count": len(profiles), "profiles": profiles}
         raise ValueError(f"Unknown Tilbit MCP tool: {tool_name}")
 
     def serve_stdio(self) -> None:

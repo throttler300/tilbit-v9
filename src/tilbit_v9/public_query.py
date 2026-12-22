@@ -19,6 +19,7 @@ from typing import Sequence
 
 from tilbit_v9.no_db_public import NoDatabasePublicClient
 from tilbit_v9.sdk import VIEW_PRESET_LAYERS
+from tilbit_v9.user_filters import UserFilterNotFoundError, UserFilterValidationError
 
 DEFAULT_BBOX = (-92.82, 42.88, -92.78, 42.91)  # Greene, Iowa sandbox
 DEFAULT_ACCOUNT = "my-agent"
@@ -47,6 +48,16 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="View preset: drone_hazards, as_applied_audit, or elevation_profile. Default: all public layers.",
     )
+    p.add_argument(
+        "--user-id",
+        default=None,
+        help="End-user id whose saved filter profile tailors the returned data.",
+    )
+    p.add_argument(
+        "--filter-config",
+        default=None,
+        help="Path to per-end-user filter config JSON (default: $TILBIT_USER_FILTERS_PATH or ~/.tilbit-v9/user-filters.json).",
+    )
     p.add_argument("--compact", action="store_true", help="Print compact single-line JSON.")
     return p
 
@@ -57,9 +68,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not (west < east and south < north):
         print("error: --bbox must satisfy WEST < EAST and SOUTH < NORTH", file=sys.stderr)
         return 2
-    result = NoDatabasePublicClient().query_spatial_truth(
-        bbox=(west, south, east, north), account_id=args.account, view=args.view
-    )
+    try:
+        result = NoDatabasePublicClient(filter_config_path=args.filter_config).query_spatial_truth(
+            bbox=(west, south, east, north),
+            account_id=args.account,
+            view=args.view,
+            user_id=args.user_id,
+            filter_config=args.filter_config,
+        )
+    except (UserFilterNotFoundError, UserFilterValidationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     json.dump(result, sys.stdout, indent=None if args.compact else 2, sort_keys=False, default=str)
     sys.stdout.write("\n")
     return 0

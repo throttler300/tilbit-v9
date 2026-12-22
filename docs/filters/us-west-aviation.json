@@ -1,0 +1,74 @@
+{
+ "contributor_id": "tilbit-own-surface",
+ "crs": "ITRF2020",
+ "frame": "ECEF",
+ "license": "public domain",
+ "license_url": "https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md",
+ "note": "Per-end-user tailored public data published by Tilbit's own surface from the shared vis=pub contribution dataset.",
+ "outside_contributor": false,
+ "published_by": "tilbit-own-surface",
+ "record_count": 3,
+ "records": [
+  {
+   "lat_deg": 37.769196,
+   "lon_deg": -122.417169,
+   "properties": {
+    "country": "United States of America",
+    "name": "San Francisco"
+   },
+   "x_ecef_m": -2706216.810922981,
+   "y_ecef_m": -4261492.216998088,
+   "z_ecef_m": 3885225.0540727153
+  },
+  {
+   "lat_deg": 39.741134,
+   "lon_deg": -104.985962,
+   "properties": {
+    "country": "United States of America",
+    "name": "Denver"
+   },
+   "x_ecef_m": -1269932.4651275799,
+   "y_ecef_m": -4744101.573326734,
+   "z_ecef_m": 4055925.918795779
+  },
+  {
+   "lat_deg": 33.991924,
+   "lon_deg": -118.181926,
+   "properties": {
+    "country": "United States of America",
+    "name": "Los Angeles"
+   },
+   "x_ecef_m": -2500098.1336730784,
+   "y_ecef_m": -4666197.158556992,
+   "z_ecef_m": 3545703.8693932667
+  }
+ ],
+ "source": "https://github.com/nvkelso/natural-earth-vector geojson/ne_110m_populated_places_simple.geojson",
+ "source_record_count": 243,
+ "surface": "Tilbit own surface",
+ "user_filter": {
+  "bbox": {
+   "east": -102.0,
+   "north": 49.0,
+   "south": 32.0,
+   "west": -125.0
+  },
+  "description": "Western US aviation slice projected to lat/lon + ITRF2020 ECEF coordinates and place labels.",
+  "include_fields": [
+   "lat_deg",
+   "lon_deg",
+   "x_ecef_m",
+   "y_ecef_m",
+   "z_ecef_m",
+   "properties.name",
+   "properties.country"
+  ],
+  "max_records": 5,
+  "property_equals": {
+   "country": "United States of America"
+  },
+  "user_id": "us-west-aviation"
+ },
+ "user_id": "us-west-aviation",
+ "visibility": "pub"
+}
