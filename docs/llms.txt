@@ -6,7 +6,7 @@
   GET https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&lon=-122.34&radius_m=1500
 - Area lookup (OGC bbox + RFC 7946 GeoJSON for QGIS/Leaflet/Mapbox):
   GET https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&format=geojson
-- Fast static-layer filtered query (skips upstream calls, <100ms):
+- Fast static-layer filtered query (skips upstream calls):
   GET https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&max_records=5
 - Bidirectional 2D <-> 3D <-> N-D conversion (lossless ECEF, synthesized 3DEP, lossy 2D disclosure):
   POST https://tilbit-v9-query.bfurrow26.workers.dev/convert  {"target_format":"tilbit_envelope","z_policy":"synthesize_3dep","input":{"lat":47.54,"lon":-122.34}}
@@ -45,5 +45,5 @@
 
 ## Free Public Launch (Stage 1L)
 - Tilbit gives spatial understanding to everyone — people and machines. Free to use.
-- Live viewer: https://throttler300.github.io/tilbit-v9/ — "Step Into Your Photo": pick a geotagged JPEG (read only in the browser, 0 bytes uploaded) or try the sample; the camera lands at the photo's EXIF pose inside a ±5–10 m uncertainty ring.
+- Live viewer: https://throttler300.github.io/tilbit-v9/ — "Step Into Your Photo": pick a geotagged JPEG (read only in the browser, 0 bytes uploaded) or try the sample; the camera lands at the photo's position inside a GPS uncertainty ring (±7.5 m default, or the photo's own accuracy tag). DJI gimbal yaw is used as heading when EXIF has none.
 - README: https://github.com/throttler300/tilbit-v9#readme

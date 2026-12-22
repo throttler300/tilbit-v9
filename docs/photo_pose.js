@@ -215,6 +215,28 @@ export function parsePhotoExif(arrayBuffer) {
 }
 
 /**
+ * Trust-gate fix: DJI drone JPEGs usually carry no GPSImgDirection but store the camera
+ * heading in the XMP packet as drone-dji:GimbalYawDegree (-180..180, true north).
+ * Reads only the XMP packet near the file head; returns degrees 0..360 or null.
+ */
+export function parseDjiXmpGimbalYaw(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const n = Math.min(bytes.byteLength, 262144);
+  let text = "";
+  for (let i = 0; i < n; i++) text += String.fromCharCode(bytes[i]);
+  const start = text.indexOf("<x:xmpmeta");
+  if (start < 0) return null;
+  const end = text.indexOf("</x:xmpmeta>", start);
+  const xmp = text.slice(start, end > start ? end : undefined);
+  const m = /drone-dji:GimbalYawDegree\s*=\s*"\s*([+-]?\d+(?:\.\d+)?)\s*"/.exec(xmp)
+    || /drone-dji:GimbalYawDegree\s*>\s*([+-]?\d+(?:\.\d+)?)\s*</.exec(xmp);
+  if (!m) return null;
+  const v = Number(m[1]);
+  if (!Number.isFinite(v)) return null;
+  return Math.round((((v % 360) + 360) % 360) * 10) / 10;
+}
+
+/**
  * Build a GeoJSON Polygon ring representing honest GPS uncertainty (+/- radiusM).
  */
 export function buildUncertaintyRingGeoJSON(lonDeg, latDeg, radiusM = 7.5, steps = 48) {

@@ -96,7 +96,7 @@ export function llmsTxt(origin) {
   GET ${origin}/point?lat=47.54&lon=-122.34&radius_m=1500
 - Area lookup (OGC bbox + RFC 7946 GeoJSON for QGIS/Leaflet/Mapbox):
   GET ${origin}/area?bbox=-122.40,47.50,-122.30,47.58&format=geojson
-- Fast static-layer filtered query (skips upstream calls, <100ms):
+- Fast static-layer filtered query (skips upstream calls):
   GET ${origin}/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&max_records=5
 - Bidirectional 2D <-> 3D <-> N-D conversion (lossless ECEF, synthesized 3DEP, lossy 2D disclosure):
   POST ${origin}/convert  {"target_format":"tilbit_envelope","z_policy":"synthesize_3dep","input":{"lat":47.54,"lon":-122.34}}

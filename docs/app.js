@@ -52,6 +52,7 @@ import {
 } from "./live_twin.js";
 import {
   parsePhotoExif,
+  parseDjiXmpGimbalYaw,
   buildUncertaintyRingGeoJSON,
   applyPoseSnapOffset,
   buildPhotoApiAndMcpCalls,
@@ -2018,6 +2019,16 @@ boot();
     }
   }
 
+  // Trust gate: DJI drone photos store heading in XMP (GimbalYawDegree), not GPSImgDirection.
+  function applyDjiHeadingFallback(parsed, buf) {
+    if (!parsed || !parsed.ok || !parsed.headingMissing) return;
+    const yaw = parseDjiXmpGimbalYaw(buf);
+    if (yaw === null) return;
+    parsed.headingDeg = yaw;
+    parsed.headingMissing = false;
+    parsed.headingSource = "dji_xmp_gimbal_yaw";
+  }
+
   function loadParsedPhoto(parsed, label, imgUrl) {
     if (!parsed.ok) {
       statusEl.textContent = parsed.error;
@@ -2038,7 +2049,7 @@ boot();
     exifMetaEl.textContent =
       "GPS: " + parsed.latDeg.toFixed(6) + ", " + parsed.lonDeg.toFixed(6) + "\n" +
       "Altitude: " + (parsed.altitudeM !== null ? parsed.altitudeM + " m" : "Ground (0 m)") +
-      " · Heading: " + (parsed.headingDeg !== null ? parsed.headingDeg + "°" : "Missing") + "\n" +
+      " · Heading: " + (parsed.headingDeg !== null ? parsed.headingDeg + "°" + (parsed.headingSource === "dji_xmp_gimbal_yaw" ? " (DJI gimbal yaw)" : (parsed.headingRef === "M" ? " magnetic" : "")) : "Missing") + "\n" +
       "Captured: " + (parsed.dateTimeOriginal || "Unknown") +
       (parsed.focalLengthMm ? " · " + parsed.focalLengthMm + "mm" : "");
     headingWarnEl.classList.toggle("hidden", !parsed.headingMissing);
@@ -2064,6 +2075,7 @@ boot();
     currentObjectUrl = URL.createObjectURL(file);
     const buf = await file.arrayBuffer();
     const parsed = parsePhotoExif(buf);
+    applyDjiHeadingFallback(parsed, buf);
     loadParsedPhoto(parsed, file.name, currentObjectUrl);
   });
   btnSample.addEventListener("click", () => {

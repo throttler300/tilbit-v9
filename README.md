@@ -1,11 +1,11 @@
 # Tilbit — spatial understanding for everyone, people and machines
 
-**Tilbit gives spatial understanding to everyone:** every photo, file, sensor or record gets a permanent address on a living 3D Earth, so people and machines can see what is there, above it, below it, and how it changed. Free to use.
+**Tilbit gives spatial understanding to everyone:** give a geotagged photo, or a place on the map, a 3D address on Earth, so people and machines can see what is there, above it, and below it. Early preview. Free to use.
 
 ## Try it in 30 seconds: Step Into Your Photo
 1. Open the live viewer: **https://throttler300.github.io/tilbit-v9/**
 2. Click **"Step Into Your Photo — try a sample"** (or **"Step Into Photo"** in the top bar, then **"Pick Geotagged JPEG…"** to use your own photo).
-3. You land at the spot where the photo was taken, inside an honest ±5–10 m GPS uncertainty ring. Drag the Bearing, Pitch and Pose-Snap sliders to line up with the terrain and buildings, then click **"Copy API / MCP Call"**.
+3. You land at the spot where the photo was taken, inside a GPS uncertainty ring (±7.5 m by default, or the photo's own GPS accuracy tag when it has one, which can be larger). Drag the Bearing, Pitch and Pose-Snap sliders to line up with the terrain and buildings, then click **"Copy API / MCP Call"**.
 
 Your photos are read only in your browser. 0 bytes are uploaded.
 
@@ -204,7 +204,7 @@ Tilbit gives AI agents and developers accurate, queryable **3D physical truth** 
 
 Private job data stays encrypted at rest (**TB9S** chunked AES-256-GCM). Access grants are enforced by the **DatasetKeyGate** key broker, so `revoke_access` fails closed immediately. A **One-Toggle Exhaust** option strips names, contact details and business metadata and publishes only pure physical facts to the public (`vis=pub`) layers.
 
-> Status: Phase 1 public preview (`0.1.0`). Local, single-node, self-hosted. No hosted cloud endpoint is required or provided.
+> Status: public preview (`0.4.0`). The local MCP server and Python SDK are single-node and self-hosted. A free hosted read endpoint also exists: https://tilbit-v9-query.bfurrow26.workers.dev (see "For machines and AI agents" above).
 
 ## What you get
 
@@ -376,22 +376,22 @@ These commands run from the repository root. `PYTHONPATH=src` makes Python load 
 Plugin command. It runs read, write, encrypt, share, filtered read, revoke, and the fail-closed check, and prints JSON:
 
 ```bash
-PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.plugin_demo --view drone_hazards
+PYTHONPATH=src python -m tilbit_v9.plugin_demo --view drone_hazards
 ```
 
 View filters on the no-PostgreSQL public query. Each `--view` returns only that preset's layers: `drone_hazards` is `faa_airspace_obstacles` and `public_roads_utilities`; `as_applied_audit` is `public_parcels`, `usda_ssurgo_soils`, and `fema_floodplains`; `elevation_profile` is `coarse_elevation_ned`. A Chicago box also returns the copied Natural Earth and OurAirports records under `open_layers`, with each record's source file and license.
 
 ```bash
-PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view drone_hazards --compact
-PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view as_applied_audit --compact
-PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view elevation_profile --compact
-PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.public_query --bbox -87.92 41.78 -87.55 42.00 --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view drone_hazards --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view as_applied_audit --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src python -m tilbit_v9.public_query --bbox -92.82 42.88 -92.78 42.91 --view elevation_profile --compact
+PGHOST=/nonexistent-tilbit-pg-socket PYTHONPATH=src python -m tilbit_v9.public_query --bbox -87.92 41.78 -87.55 42.00 --compact
 ```
 
 MCP store tools when PostgreSQL is unreachable. This starts the stdio server and calls `ingest_spatial_file`:
 
 ```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ingest_spatial_file","arguments":{"dataset_id":"readme-demo","owner_account_id":"owner","job_payload":{"lon":-87.6298,"lat":41.8781,"properties":{"layer":"faa_airspace_obstacles"}}}}}' | PGHOST=/nonexistent-tilbit-pg-socket TILBIT_LOCAL_STORE=/tmp/tilbit-readme-store PYTHONPATH=src /workspace/tilbit-v9/.venv/bin/python -m tilbit_v9.mcp_server
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ingest_spatial_file","arguments":{"dataset_id":"readme-demo","owner_account_id":"owner","job_payload":{"lon":-87.6298,"lat":41.8781,"properties":{"layer":"faa_airspace_obstacles"}}}}}' | PGHOST=/nonexistent-tilbit-pg-socket TILBIT_LOCAL_STORE=/tmp/tilbit-readme-store PYTHONPATH=src python -m tilbit_v9.mcp_server
 ```
 
 The same server accepts `share_3d_slice`, `read_shared_slice`, `revoke_access`, and `query_spatial_truth` with a `view`. With PostgreSQL unreachable, credits, bounties, exhaust, and lazy LiDAR still return `DATABASE_REQUIRED`.

@@ -6,6 +6,7 @@
   <title>Tilbit — 3D Vertical X-Ray &amp; Spatial Addressing Protocol</title>
   <meta name="description" content="Explore Tilbit's millimeter-scale 3D addressing protocol (ITRF2020 ECEF + 114-bit Morton) from subsea cables and live 3D earthquakes to NYC subways, One WTC, and FAA airspace." />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230b1a2b%27/%3E%3Cpath d=%27M16 4 28 11v10L16 28 4 21V11z%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%272.5%27/%3E%3Cpath d=%27M4 11l12 7 12-7M16 18v10%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%272%27/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="modulepreload" href="./photo_pose.js" />
 </head>
@@ -16,7 +17,7 @@
   <section id="launch-landing" class="launch-landing" aria-labelledby="launch-title">
     <button type="button" id="btn-launch-close" class="launch-close" aria-label="Hide intro">×</button>
     <h1 id="launch-title" class="launch-title">Tilbit gives spatial understanding to everyone — people and machines.</h1>
-    <p class="launch-sub">Every photo, file, sensor or record gets a permanent address on a living 3D Earth, so you can see what is there, above it, below it, and how it changed.</p>
+    <p class="launch-sub">Give a geotagged photo, or a place on the map, a 3D address on Earth, and see what is there, above it, and below it. Early preview: Step Into Your Photo reads geotagged JPEGs.</p>
     <div class="launch-actions">
       <button type="button" id="btn-launch-sample" class="action-btn primary">Step Into Your Photo — try a sample</button>
       <button type="button" id="btn-launch-pick" class="action-btn">Use my own photo</button>
@@ -364,7 +365,7 @@
       <button type="button" id="btn-photo-sample" class="action-btn">Try Sample Photo</button>
     </div>
 
-    <div id="photo-status" class="scanner-status">Drop or pick any geotagged JPEG. Your browser reads EXIF GPS, altitude, heading, focal length &amp; date locally — nothing leaves your device.</div>
+    <div id="photo-status" class="scanner-status">Drop or pick any geotagged JPEG. Your browser reads EXIF GPS, altitude, heading, focal length &amp; date locally — the photo file is not uploaded. The 3D map does download public imagery and terrain tiles for that spot.</div>
 
     <div id="photo-results" class="photo-results hidden">
       <div class="photo-preview-row">
@@ -372,7 +373,7 @@
         <div id="photo-exif-meta" class="photo-exif-meta"></div>
       </div>
 
-      <div id="photo-heading-warn" class="photo-warn hidden">Heading missing in EXIF — use the Bearing slider below to align with terrain/buildings.</div>
+      <div id="photo-heading-warn" class="photo-warn hidden">No heading found in this photo (no EXIF GPS direction, no DJI gimbal yaw) — bearing starts at 0° (north); use the Bearing slider below to align with terrain/buildings.</div>
 
       <div class="photo-sliders">
         <label class="photo-slider-row">
