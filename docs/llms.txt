@@ -1,0 +1,35 @@
+# Tilbit v9 Universal 3D Spatial Gateway (v0.4.0)
+> Free, zero-install, zero-SDK-lock-in 3D spatial truth (ITRF2020/ECEF), GeoJSON, and off-host cryptographic revocation witness.
+
+## Quick Examples (Plain HTTP GET, CORS Enabled)
+- Point lookup (everyday/agent summary — elevation, flood zone, soil, nearby infrastructure):
+  GET https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&lon=-122.34&radius_m=1500
+- Area lookup (OGC bbox + RFC 7946 GeoJSON for QGIS/Leaflet/Mapbox):
+  GET https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&format=geojson
+- Fast static-layer filtered query (skips upstream calls, <100ms):
+  GET https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&max_records=5
+- Bidirectional 2D <-> 3D <-> N-D conversion (lossless ECEF, synthesized 3DEP, lossy 2D disclosure):
+  POST https://tilbit-v9-query.bfurrow26.workers.dev/convert  {"target_format":"tilbit_envelope","z_policy":"synthesize_3dep","input":{"lat":47.54,"lon":-122.34}}
+- Stateless batch 3D + federal context enrichment (up to 15 live / 50 static features):
+  POST https://tilbit-v9-query.bfurrow26.workers.dev/enrich   {"layers":["elevation","flood","soil"],"input":[{"lat":47.54,"lon":-122.34}]}
+- Named profile filter:
+  GET https://tilbit-v9-query.bfurrow26.workers.dev/area?west=-122.40&south=47.50&east=-122.30&north=47.58&user_id=us-west-aviation
+
+## Discovery & Standards
+- Zero-Human Self-Discovery: https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json
+- Zero-Install Remote Streamable HTTP MCP: POST https://tilbit-v9-query.bfurrow26.workers.dev/mcp
+- Compact Verifiable Handoff: add detail=compact on /point, /area, POST /convert, POST /enrich (returns morton_114 + content_sha256 + autonomy block)
+- OpenAPI 3.1: https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json
+- Zero-PII Telemetry Summary: https://tilbit-v9-query.bfurrow26.workers.dev/metrics/summary
+- Health: https://tilbit-v9-query.bfurrow26.workers.dev/health
+- Valid layers: elevation, flood, soil, populated_places, airports, ports, faa_obstacles, census_roads
+- Named profiles: us-west-aviation, us-east-ops, europe-capitals
+- Off-host Revocation Witness: GET https://tilbit-v9-query.bfurrow26.workers.dev/v1/revocation | POST https://tilbit-v9-query.bfurrow26.workers.dev/v1/witness/{key,register,revoke}
+- Source & MCP Server: https://github.com/throttler300/tilbit-v9 (MCP Registry: io.github.throttler300/tilbit-v9)
+- License: Public reads return source & license per layer (public domain / open datasets). Static public reads are free ($0).
+
+## Interactive 3D Viewer (GitHub Pages — Deterministic Shareable URLs)
+- Live Viewer: https://throttler300.github.io/tilbit-v9/
+- Deterministic State URL Format: https://throttler300.github.io/tilbit-v9/#tilbit=<lat>,<lon>,<agl_m>,<pitch>,<bearing>,<zoom>&world=<pacific_xray|manhattan_xray>&slice=<all|subsurface|surface|airspace>&select=<0|1>&subdepth=<m>&twin=<demo>&tab=<human|machine>
+- OpenAPI 3.1 Spec (GitHub Pages mirror): https://throttler300.github.io/tilbit-v9/openapi.json
+- Local Folder & EXIF GPS Scanner: 100% in-browser, zero upload.

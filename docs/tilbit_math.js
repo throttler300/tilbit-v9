@@ -279,7 +279,11 @@ export function buildClientEnvelope(addr, workerVerification = null, name = "Pin
   };
 }
 
-export function encodeShareHash({ lat, lon, agl = 0, pitch = 58, bearing = -25, zoom = 15.2 }) {
+export function encodeShareHash({
+  lat, lon, agl = 0, pitch = 58, bearing = -25, zoom = 15.2,
+  world = null, demo = null, slice = null, select = false,
+  subdepth = null, twin = false, tab = null, basemap = null,
+}) {
   const parts = [
     Number(lat).toFixed(6),
     Number(lon).toFixed(6),
@@ -288,22 +292,44 @@ export function encodeShareHash({ lat, lon, agl = 0, pitch = 58, bearing = -25, 
     Number(bearing).toFixed(0),
     Number(zoom).toFixed(2),
   ];
-  return "#tilbit=" + parts.join(",");
+  const extra = new URLSearchParams();
+  if (world) extra.set("world", String(world));
+  if (demo) extra.set("demo", String(demo));
+  if (slice && slice !== "all") extra.set("slice", String(slice));
+  if (select) extra.set("select", "1");
+  if (Number.isFinite(subdepth) && subdepth !== 30) extra.set("subdepth", String(Math.round(subdepth)));
+  if (twin) extra.set("twin", "demo");
+  if (tab && tab !== "human") extra.set("tab", String(tab));
+  if (basemap && basemap !== "sat") extra.set("basemap", String(basemap));
+  const qs = extra.toString();
+  return "#tilbit=" + parts.join(",") + (qs ? "&" + qs : "");
 }
 
 export function decodeShareHash(hashStr) {
   if (!hashStr || !hashStr.includes("tilbit=")) return null;
-  const raw = hashStr.split("tilbit=")[1].split("&")[0];
+  const after = hashStr.split("tilbit=")[1];
+  const ampIdx = after.indexOf("&");
+  const raw = ampIdx >= 0 ? after.slice(0, ampIdx) : after;
+  const extra = new URLSearchParams(ampIdx >= 0 ? after.slice(ampIdx + 1) : "");
   const nums = raw.split(",").map(Number);
   if (nums.length < 2 || !Number.isFinite(nums[0]) || !Number.isFinite(nums[1])) return null;
   const [lat, lon, agl = 0, pitch = 58, bearing = -25, zoom = 15.2] = nums;
   if (lat < -85 || lat > 85 || lon < -180 || lon > 180) return null;
+  const subdepthNum = extra.has("subdepth") ? Number(extra.get("subdepth")) : 30;
   return {
     lat,
     lon,
-    agl: Number.isFinite(agl) ? Math.max(-50, Math.min(500, agl)) : 0,
+    agl: Number.isFinite(agl) ? Math.max(-50, Math.min(550, agl)) : 0,
     pitch: Number.isFinite(pitch) ? Math.max(0, Math.min(80, pitch)) : 58,
     bearing: Number.isFinite(bearing) ? bearing : -25,
     zoom: Number.isFinite(zoom) ? Math.max(2, Math.min(19, zoom)) : 15.2,
+    world: extra.get("world") || null,
+    demo: extra.get("demo") || null,
+    slice: extra.get("slice") || "all",
+    select: extra.get("select") === "1",
+    subdepth: Number.isFinite(subdepthNum) ? Math.max(5, Math.min(200, subdepthNum)) : 30,
+    twin: extra.get("twin") === "demo",
+    tab: extra.get("tab") || "human",
+    basemap: extra.get("basemap") || "sat",
   };
 }

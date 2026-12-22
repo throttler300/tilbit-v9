@@ -1,0 +1,363 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Tilbit v9 Universal 3D Spatial Gateway",
+    "version": "0.4.0",
+    "description": "Brand-neutral 3D spatial truth (ITRF2020/ECEF) + GeoJSON + off-host cryptographic revocation witness. Zero install, zero auth for public reads."
+  },
+  "servers": [
+    {
+      "url": "https://tilbit-v9-query.bfurrow26.workers.dev"
+    }
+  ],
+  "paths": {
+    "/.well-known/tilbit.json": {
+      "get": {
+        "summary": "Zero-human machine self-discovery manifest (transports, schemas, autonomy contract, limits)",
+        "responses": {
+          "200": {
+            "description": "Discovery manifest JSON"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "Zero-install Remote Streamable HTTP MCP (JSON-RPC 2.0: initialize, ping, tools/list, tools/call)",
+        "responses": {
+          "200": {
+            "description": "JSON-RPC 2.0 MCP response"
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KB"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Gateway health & capability check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/metrics/summary": {
+      "get": {
+        "summary": "Zero-PII edge telemetry counters (routes, status codes, error codes, caller class, coverage, latency buckets)",
+        "responses": {
+          "200": {
+            "description": "Zero-PII telemetry summary JSON"
+          }
+        }
+      }
+    },
+    "/point": {
+      "get": {
+        "summary": "Universal point + radius lookup with plain summary (elevation, flood, soil, nearby infrastructure)",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 50,
+              "maximum": 10000,
+              "default": 1000
+            }
+          },
+          {
+            "name": "layers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-west-aviation",
+                "us-east-ops",
+                "europe-capitals"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "geojson"
+              ],
+              "default": "json"
+            }
+          },
+          {
+            "name": "max_records",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "include_ecef",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Spatial summary and filtered layers (JSON or RFC 7946 GeoJSON)"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/area": {
+      "get": {
+        "summary": "Bounding-box spatial query (west,south,east,north or OGC bbox=w,s,e,n)",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "-122.40,47.50,-122.30,47.58"
+            }
+          },
+          {
+            "name": "west",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "south",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "east",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "north",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "layers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "us-west-aviation",
+                "us-east-ops",
+                "europe-capitals"
+              ]
+            }
+          },
+          {
+            "name": "include_fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exclude_fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_records",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "include_ecef",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "geojson"
+              ],
+              "default": "json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered spatial response (JSON or application/geo+json)"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/convert": {
+      "post": {
+        "summary": "Stateless bidirectional 2D <-> 3D <-> N-D deterministic conversion (tilbit.envelope/v1)",
+        "responses": {
+          "200": {
+            "description": "Converted spatial envelopes/GeoJSON/ECEF with explicit provenance"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KB"
+          }
+        }
+      }
+    },
+    "/enrich": {
+      "post": {
+        "summary": "Stateless batch 2D/3D/N-D enrichment with 3DEP elevation, FEMA flood, USDA soil, and open layers",
+        "responses": {
+          "200": {
+            "description": "Enriched tilbit.envelope/v1 or GeoJSON FeatureCollection"
+          },
+          "400": {
+            "description": "Validation error or feature cap exceeded"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KB"
+          }
+        }
+      }
+    },
+    "/v1/revocation": {
+      "get": {
+        "summary": "Off-host signed revocation status check (no-store)",
+        "responses": {
+          "200": {
+            "description": "Signed revocation witness response"
+          }
+        }
+      }
+    },
+    "/v1/witness/key": {
+      "post": {
+        "summary": "Deposit immutable owner Ed25519 key",
+        "responses": {
+          "200": {
+            "description": "Key deposited"
+          }
+        }
+      }
+    },
+    "/v1/witness/register": {
+      "post": {
+        "summary": "Register portable share channel (Ed25519 signed)",
+        "responses": {
+          "200": {
+            "description": "Channel registered"
+          }
+        }
+      }
+    },
+    "/v1/witness/revoke": {
+      "post": {
+        "summary": "Permanently revoke portable share channel (sticky)",
+        "responses": {
+          "200": {
+            "description": "Channel revoked"
+          }
+        }
+      }
+    }
+  }
+}

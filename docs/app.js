@@ -33,6 +33,23 @@ import {
   filterByDepthSlice,
   formatElevationCompact,
 } from "./xray_engine.js";
+import {
+  LOCAL_SCANNER_CONSENT_COPY,
+  scanDirectoryHandle,
+  scanFileList,
+  supportsDirectoryPicker,
+} from "./local_scanner.js";
+import {
+  computeVolumetricOwnership,
+  fetchNycMapPlutoParcels,
+  renderPlanViewCanvas,
+  renderDepthCrossSectionCanvas,
+  Extracted3DModelViewer,
+} from "./selection_engine.js";
+import {
+  LIVE_TWIN_DEMO_BANNER,
+  LiveTwinDemoStream,
+} from "./live_twin.js";
 
 const WORKER_BASE = "https://tilbit-v9-query.bfurrow26.workers.dev";
 const ENRICH_TIMEOUT_MS = 22000;
@@ -62,6 +79,17 @@ const state = {
   pinB: null,
   dataset: null, // { title, features, polygonRing, liftInfo }
   machineView: false,
+  selectMode: false,
+  parcels: [],
+  parcelsGeoJSON: { type: "FeatureCollection", features: [] },
+  parcelSourceLabel: "Building footprints & loaded features",
+  selectedEntity: null,
+  subsurfaceDepthM: 30,
+  localHits: [],
+  scanAbortController: null,
+  liveTwinActive: false,
+  liveTwinSnapshot: null,
+  extracted3dViewer: null,
   tried: {
     slider: false,
     tap: false,
@@ -135,6 +163,42 @@ const el = {
   mcpUrl: document.getElementById("mcp-url"),
   btnCopyMcp: document.getElementById("btn-copy-mcp"),
   machineJson: document.getElementById("machine-json"),
+  machineCurl: document.getElementById("machine-curl"),
+  machineMcpCall: document.getElementById("machine-mcp-call"),
+  btnCopyCurl: document.getElementById("btn-copy-curl"),
+  btnCopyMcpCall: document.getElementById("btn-copy-mcp-call"),
+  btnCopyEnvelope: document.getElementById("btn-copy-envelope"),
+  btnSelectMode: document.getElementById("btn-select-mode"),
+  btnScanFolder: document.getElementById("btn-scan-folder"),
+  btnLiveTwin: document.getElementById("btn-live-twin"),
+  hoverBadge: document.getElementById("hover-badge"),
+  twinBanner: document.getElementById("twin-banner"),
+  twinBannerText: document.getElementById("twin-banner-text"),
+  btnTwinStop: document.getElementById("btn-twin-stop"),
+  scannerModal: document.getElementById("scanner-modal"),
+  scannerConsent: document.getElementById("scanner-consent"),
+  btnScannerClose: document.getElementById("btn-scanner-close"),
+  btnPickFolder: document.getElementById("btn-pick-folder"),
+  folderFallbackInput: document.getElementById("folder-fallback-input"),
+  btnScanStop: document.getElementById("btn-scan-stop"),
+  btnScanClear: document.getElementById("btn-scan-clear"),
+  scannerStatus: document.getElementById("scanner-status"),
+  scannerHits: document.getElementById("scanner-hits"),
+  selectModal: document.getElementById("select-modal"),
+  selectTitle: document.getElementById("select-title"),
+  selectSourceBadge: document.getElementById("select-source-badge"),
+  selectMetaRow: document.getElementById("select-meta-row"),
+  selectPlanCanvas: document.getElementById("select-plan-canvas"),
+  selectDepthCanvas: document.getElementById("select-depth-canvas"),
+  subsurfaceDepthSlider: document.getElementById("subsurface-depth-slider"),
+  subsurfaceDepthVal: document.getElementById("subsurface-depth-val"),
+  volMetrics: document.getElementById("vol-metrics"),
+  btnExtract3d: document.getElementById("btn-extract-3d"),
+  btnExportVolume: document.getElementById("btn-export-volume"),
+  btnSelectClose: document.getElementById("btn-select-close"),
+  extract3dWrap: document.getElementById("extract-3d-wrap"),
+  chkFaaGhost: document.getElementById("chk-faa-ghost"),
+  select3dCanvas: document.getElementById("select-3d-canvas"),
   dropOverlay: document.getElementById("drop-overlay"),
   toast: document.getElementById("toast"),
 };
@@ -219,9 +283,50 @@ function pulse2DCollision() {
   pulseTimer = setTimeout(() => el.box2d.classList.remove("pulse"), 700);
 }
 
+function buildEquivalentApiCalls() {
+  const p = state.pinA;
+  const lat = Number(p.lat).toFixed(6);
+  const lon = Number(p.lon).toFixed(6);
+  const absZ = p.addr ? Number(p.addr.absElevationM).toFixed(2) : "0.00";
+  const curl =
+    "curl -s \"" + WORKER_BASE + "/point?lat=" + lat + "&lon=" + lon + "&radius_m=500&detail=compact\"";
+  const mcpPayload = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: {
+      name: state.selectedEntity ? "tilbit_convert" : "tilbit_point",
+      arguments: state.selectedEntity
+        ? {
+            target_format: "tilbit_envelope",
+            input: {
+              lat: Number(state.selectedEntity.lat.toFixed(6)),
+              lon: Number(state.selectedEntity.lon.toFixed(6)),
+              h_m: Number(state.selectedEntity.groundM || 0),
+              subsurface_depth_m: state.subsurfaceDepthM,
+              entity_id: state.selectedEntity.id,
+            },
+          }
+        : {
+            lat: Number(lat),
+            lon: Number(lon),
+            h_m: Number(absZ),
+            radius_m: 500,
+            detail: "compact",
+          },
+    },
+  };
+  return { curl, mcpJson: JSON.stringify(mcpPayload, null, 2) };
+}
+
 async function refreshMachineView() {
   if (!state.pinA.addr) return;
   const env = buildClientEnvelope(state.pinA.addr, state.pinA.verification, state.pinA.name);
+  if (state.selectedEntity) {
+    env.properties.selected_entity = state.selectedEntity.name;
+    env.properties.volumetric_subsurface_depth_m = state.subsurfaceDepthM;
+    env.properties.faa_airspace_excluded = true;
+  }
   if (!env.provenance.content_sha256 && globalThis.crypto?.subtle) {
     try {
       env.provenance.content_sha256 = await canonicalSha256Hex(env.anchor);
@@ -229,6 +334,9 @@ async function refreshMachineView() {
       // ignore if crypto.subtle unavailable on insecure context
     }
   }
+  const { curl, mcpJson } = buildEquivalentApiCalls();
+  if (el.machineCurl) el.machineCurl.textContent = curl;
+  if (el.machineMcpCall) el.machineMcpCall.textContent = mcpJson;
   el.machineJson.textContent = JSON.stringify(env, null, 2);
 }
 
@@ -585,6 +693,88 @@ function initVectorLayers(map) {
       "circle-stroke-width": 2,
     },
   });
+
+  // Real NYC MapPLUTO Parcels + Hover Highlight
+  map.addSource("tilbit-parcels", { type: "geojson", data: emptyFc });
+  map.addSource("tilbit-parcels-hover", { type: "geojson", data: emptyFc });
+  map.addLayer({
+    id: "tilbit-parcels-fill",
+    type: "fill",
+    source: "tilbit-parcels",
+    paint: { "fill-color": "#38bdf8", "fill-opacity": 0.14 },
+  });
+  map.addLayer({
+    id: "tilbit-parcels-outline",
+    type: "line",
+    source: "tilbit-parcels",
+    paint: { "line-color": "#38bdf8", "line-width": 1.6, "line-opacity": 0.78 },
+  });
+  map.addLayer({
+    id: "tilbit-parcels-extrusion",
+    type: "fill-extrusion",
+    source: "tilbit-parcels",
+    paint: {
+      "fill-extrusion-color": "#0ea5e9",
+      "fill-extrusion-height": ["coalesce", ["get", "heightM"], 14],
+      "fill-extrusion-base": 0,
+      "fill-extrusion-opacity": 0.28,
+    },
+  });
+  map.addLayer({
+    id: "tilbit-parcels-hover-line",
+    type: "line",
+    source: "tilbit-parcels-hover",
+    paint: { "line-color": "#34d399", "line-width": 3.6 },
+  });
+
+  // Local Scanner In-Browser Hits
+  map.addSource("tilbit-local-hits", { type: "geojson", data: emptyFc });
+  map.addLayer({
+    id: "tilbit-local-hits-circles",
+    type: "circle",
+    source: "tilbit-local-hits",
+    paint: {
+      "circle-radius": 7,
+      "circle-color": ["match", ["get", "kind"], "photo_exif", "#f472b6", "#fbbf24"],
+      "circle-stroke-color": "#04131c",
+      "circle-stroke-width": 2,
+    },
+  });
+
+  // Live Twin (DEMO REPLAY) Freshness-Fade Polygons & Sensor Points
+  map.addSource("tilbit-twin-polys", { type: "geojson", data: emptyFc });
+  map.addSource("tilbit-twin-points", { type: "geojson", data: emptyFc });
+  map.addLayer({
+    id: "tilbit-twin-fill",
+    type: "fill",
+    source: "tilbit-twin-polys",
+    paint: {
+      "fill-color": ["match", ["get", "changeType"], "recently_edited", "#fbbf24", "#10b981"],
+      "fill-opacity": ["*", ["coalesce", ["get", "freshness"], 0.4], 0.45],
+    },
+  });
+  map.addLayer({
+    id: "tilbit-twin-outline",
+    type: "line",
+    source: "tilbit-twin-polys",
+    paint: {
+      "line-color": ["match", ["get", "changeType"], "recently_edited", "#fde68a", "#34d399"],
+      "line-width": 2,
+      "line-opacity": ["coalesce", ["get", "freshness"], 0.5],
+    },
+  });
+  map.addLayer({
+    id: "tilbit-twin-circles",
+    type: "circle",
+    source: "tilbit-twin-points",
+    paint: {
+      "circle-radius": 6.5,
+      "circle-color": "#34d399",
+      "circle-opacity": ["coalesce", ["get", "freshness"], 0.6],
+      "circle-stroke-color": "#04131c",
+      "circle-stroke-width": 1.8,
+    },
+  });
 }
 
 function syncMapOverlays() {
@@ -741,6 +931,24 @@ function syncMapOverlays() {
   state.map.getSource("tilbit-points")?.setData({ type: "FeatureCollection", features: points });
   state.map.getSource("tilbit-lines")?.setData({ type: "FeatureCollection", features: lines });
   state.map.getSource("tilbit-polygons")?.setData({ type: "FeatureCollection", features: polygons });
+  state.map.getSource("tilbit-parcels")?.setData(state.parcelsGeoJSON);
+  const localFc = {
+    type: "FeatureCollection",
+    features: state.localHits.map((h) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [h.lon, h.lat] },
+      properties: { entityId: h.id, name: h.name, kind: h.kind, morton114: h.morton114 },
+    })),
+  };
+  state.map.getSource("tilbit-local-hits")?.setData(localFc);
+  if (state.liveTwinSnapshot) {
+    state.map.getSource("tilbit-twin-polys")?.setData(state.liveTwinSnapshot.polygonsGeoJSON);
+    state.map.getSource("tilbit-twin-points")?.setData(state.liveTwinSnapshot.pointsGeoJSON);
+  } else {
+    const empty = { type: "FeatureCollection", features: [] };
+    state.map.getSource("tilbit-twin-polys")?.setData(empty);
+    state.map.getSource("tilbit-twin-points")?.setData(empty);
+  }
 }
 
 // --- Elevation Fetch & Pin Placement ---
@@ -873,7 +1081,13 @@ async function activateWorld(worldId, { fly = true } = {}) {
     fly,
     camera: world.camera,
   });
-
+  if (worldId === "manhattan_xray") {
+    setTimeout(() => loadParcelsForCurrentView(), 1300);
+  }
+  if (state.liveTwinActive) {
+    liveTwin.setWorld(worldId);
+  }
+  scheduleShareUrlSync();
   if (fly) {
     showToast(world.title);
   }
@@ -1091,6 +1305,227 @@ async function loadLiveUsgsQuakes() {
   syncMapOverlays();
 }
 
+// --- Deterministic Shareable URL Sync ---
+function buildCurrentShareHash() {
+  return encodeShareHash({
+    lat: state.pinA.lat,
+    lon: state.pinA.lon,
+    agl: state.pinA.aglM,
+    pitch: state.map ? state.map.getPitch() : 58,
+    bearing: state.map ? state.map.getBearing() : -16,
+    zoom: state.map ? state.map.getZoom() : 6.7,
+    world: state.activeWorld,
+    demo: state.activeDemo,
+    slice: state.depthSlice,
+    select: state.selectMode,
+    subdepth: state.subsurfaceDepthM,
+    twin: state.liveTwinActive,
+    tab: state.machineView ? "machine" : "human",
+    basemap: state.basemap,
+  });
+}
+
+let shareSyncTimer = null;
+function scheduleShareUrlSync() {
+  if (shareSyncTimer) clearTimeout(shareSyncTimer);
+  shareSyncTimer = setTimeout(() => {
+    try { window.history.replaceState(null, '', buildCurrentShareHash()); } catch (_e) {}
+  }, 250);
+}
+
+// --- Selection Mode, Real NYC MapPLUTO Parcels, Split View & 3D Extractor ---
+async function loadParcelsForCurrentView() {
+  if (!state.map) return;
+  const b = state.map.getBounds();
+  const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+  const res = await fetchNycMapPlutoParcels(bbox, { limit: 45 });
+  state.parcels = res.parcels;
+  state.parcelsGeoJSON = res.geojson;
+  state.parcelSourceLabel = res.sourceLabel;
+  syncMapOverlays();
+  if (res.ok && state.selectMode) {
+    showToast("Loaded " + res.parcels.length + " real NYC MapPLUTO parcels — hover & click any parcel");
+  }
+}
+
+function openSelectionInspector(entity) {
+  if (!entity) return;
+  state.selectedEntity = entity;
+  const vol = computeVolumetricOwnership(entity, state.subsurfaceDepthM);
+  el.selectTitle.textContent = entity.name || 'Selected Tilbit Volume';
+  el.selectSourceBadge.textContent = 'Source: ' + (entity.sourceLabel || state.parcelSourceLabel);
+  el.subsurfaceDepthSlider.value = String(state.subsurfaceDepthM);
+  el.subsurfaceDepthVal.textContent = '-' + state.subsurfaceDepthM + ' m';
+
+  el.selectMetaRow.replaceChildren();
+  const chips = [];
+  if (entity.bbl) chips.push('BBL: ' + entity.bbl);
+  if (entity.owner) chips.push('Owner: ' + entity.owner);
+  if (entity.numFloors) chips.push('Floors: ' + entity.numFloors);
+  if (entity.zone && entity.zone !== '—') chips.push('Zone: ' + entity.zone);
+  if (entity.yearBuilt) chips.push('Built: ' + entity.yearBuilt);
+  chips.push('Morton-114: ' + (entity.morton114 || vol.mortonBounds.surface).slice(0, 18) + '…');
+  chips.push('Airspace: FAA Excluded');
+  for (const txt of chips) {
+    const span = document.createElement("span");
+    span.className = "meta-chip";
+    span.textContent = txt;
+    el.selectMetaRow.appendChild(span);
+  }
+
+  el.volMetrics.replaceChildren();
+  const stats = [
+    ['Footprint', Math.round(vol.footprintSqM).toLocaleString() + ' m²'],
+    ['Gravity-Held Vol', Math.round(vol.gravityVolumeM3).toLocaleString() + ' m³'],
+    ['Subsurface Vol', Math.round(vol.subsurfaceVolumeM3).toLocaleString() + ' m³'],
+    ['Airspace', 'FAA Separate (Excluded)'],
+  ];
+  for (const [label, val] of stats) {
+    const cell = document.createElement("div");
+    cell.className = "metric-cell";
+    const l = document.createElement("span"); l.className = "m-label"; l.textContent = label;
+    const v = document.createElement("span"); v.className = "m-val"; v.textContent = val;
+    cell.append(l, v);
+    el.volMetrics.appendChild(cell);
+  }
+
+  el.selectModal.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    renderPlanViewCanvas(el.selectPlanCanvas, entity, vol);
+    renderDepthCrossSectionCanvas(el.selectDepthCanvas, vol);
+    if (!el.extract3dWrap.classList.contains("hidden") && state.extracted3dViewer) {
+      state.extracted3dViewer.setModel(entity, vol);
+    }
+  });
+  if (state.machineView) refreshMachineView();
+  scheduleShareUrlSync();
+}
+
+function findEntityById(entityId) {
+  if (!entityId) return null;
+  const p = state.parcels.find((x) => x.id === entityId);
+  if (p) return p;
+  const l = state.localHits.find((x) => x.id === entityId);
+  if (l) return { ...l, groundM: l.z ?? 0, structureHeightM: 10, sourceLabel: 'Local in-browser scan (' + l.sourceType + ')' };
+  const t = state.liveTwinSnapshot?.patches?.find((x) => x.id === entityId);
+  if (t) return t;
+  return null;
+}
+
+function toggleSelectMode(forceVal = null) {
+  state.selectMode = forceVal !== null ? Boolean(forceVal) : !state.selectMode;
+  el.btnSelectMode.classList.toggle("active", state.selectMode);
+  el.btnSelectMode.setAttribute("aria-pressed", String(state.selectMode));
+  if (state.map) {
+    state.map.getCanvas().style.cursor = state.selectMode ? "crosshair" : "";
+  }
+  if (!state.selectMode) {
+    el.hoverBadge.classList.add("hidden");
+    state.map?.getSource("tilbit-parcels-hover")?.setData({ type: "FeatureCollection", features: [] });
+  } else {
+    loadParcelsForCurrentView();
+    showToast("Select Mode ON — hover & click any parcel, feature, or local hit");
+  }
+  scheduleShareUrlSync();
+}
+
+// --- Local Folder & Photo Scanner (100% In-Browser) ---
+function renderLocalScannerHits() {
+  el.scannerHits.replaceChildren();
+  const recent = state.localHits.slice(-80).reverse();
+  for (const h of recent) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "scan-hit-row";
+    btn.setAttribute("role", "listitem");
+    const left = document.createElement("span");
+    left.textContent = "[" + h.sourceType + "] " + h.name;
+    const right = document.createElement("span");
+    right.style.color = "#38bdf8";
+    right.style.fontFamily = "ui-monospace, monospace";
+    right.textContent = h.morton114.slice(0, 14) + "…";
+    btn.append(left, right);
+    btn.addEventListener("click", () => {
+      el.scannerModal.classList.add("hidden");
+      placePinA(h.lon, h.lat, {
+        name: h.name,
+        aglM: 0,
+        fly: true,
+        camera: { zoom: 16.2, pitch: 60 },
+      });
+    });
+    el.scannerHits.appendChild(btn);
+  }
+}
+
+async function runLocalFolderScan(mode, payload) {
+  if (state.scanAbortController) state.scanAbortController.abort();
+  state.scanAbortController = new AbortController();
+  el.btnScanStop.classList.remove("hidden");
+  const onHit = (hit, stats) => {
+    state.localHits.push(hit);
+    if (stats.hitsFound === 1 || stats.hitsFound % 8 === 0) {
+      renderLocalScannerHits();
+      syncMapOverlays();
+    }
+  };
+  const onProgress = (stats) => {
+    el.scannerStatus.textContent =
+      "Scanned " + stats.filesScanned + " files · " + stats.photosMatched + " geotagged photos · " +
+      stats.spatialFilesMatched + " spatial files · " + stats.hitsFound + " Tilbit hits" +
+      (stats.done ? " (Done — 0 bytes uploaded)" : "");
+  };
+  try {
+    const res = mode === "dir"
+      ? await scanDirectoryHandle(payload, { onHit, onProgress, signal: state.scanAbortController.signal })
+      : await scanFileList(payload, { onHit, onProgress, signal: state.scanAbortController.signal });
+    renderLocalScannerHits();
+    syncMapOverlays();
+    if (res.hits.length > 0) {
+      const first = res.hits[0];
+      placePinA(first.lon, first.lat, { name: first.name, aglM: 0, fly: true, camera: { zoom: 14.5, pitch: 58 } });
+      showToast("Discovered " + res.hits.length + " local 3D hits (0 bytes uploaded)");
+    } else {
+      showToast("No geotagged photos or spatial files found in that folder");
+    }
+  } catch (err) {
+    if (err?.name !== "AbortError") showToast("Folder scan canceled or unavailable");
+  } finally {
+    el.btnScanStop.classList.add("hidden");
+    state.scanAbortController = null;
+  }
+}
+
+// --- Live Twin (DEMO REPLAY) ---
+const liveTwin = new LiveTwinDemoStream({
+  onUpdate: (snap) => {
+    state.liveTwinSnapshot = snap;
+    if (snap.running && snap.latest) {
+      el.twinBannerText.textContent =
+        LIVE_TWIN_DEMO_BANNER + " · Latest: " + snap.latest.name + " (" + snap.latest.morton114.slice(0, 12) + "…)";
+    }
+    syncMapOverlays();
+  },
+});
+
+function toggleLiveTwin(forceVal = null) {
+  const next = forceVal !== null ? Boolean(forceVal) : !state.liveTwinActive;
+  state.liveTwinActive = next;
+  el.btnLiveTwin.classList.toggle("active", next);
+  el.btnLiveTwin.setAttribute("aria-pressed", String(next));
+  el.twinBanner.classList.toggle("hidden", !next);
+  if (next) {
+    liveTwin.setWorld(state.activeWorld || "manhattan_xray");
+    liveTwin.start();
+    showToast("Live Twin DEMO REPLAY started (simulated stream, no live robots)");
+  } else {
+    liveTwin.stop();
+    liveTwin.reset();
+    state.liveTwinSnapshot = null;
+    syncMapOverlays();
+  }
+  scheduleShareUrlSync();
+}
 // --- Event Wiring ---
 function wireEvents() {
   // Slider & presets
@@ -1214,6 +1649,74 @@ function wireEvents() {
   });
   el.btnMySpot.addEventListener("click", flyToMySpot);
 
+  // Selection Mode & Split View / 3D Extractor
+  el.btnSelectMode.addEventListener("click", () => toggleSelectMode());
+  el.btnSelectClose.addEventListener("click", () => el.selectModal.classList.add("hidden"));
+  el.subsurfaceDepthSlider.addEventListener("input", () => {
+    state.subsurfaceDepthM = Number(el.subsurfaceDepthSlider.value);
+    if (state.selectedEntity) openSelectionInspector(state.selectedEntity);
+  });
+  el.btnExtract3d.addEventListener("click", () => {
+    el.extract3dWrap.classList.toggle("hidden");
+    if (!el.extract3dWrap.classList.contains("hidden")) {
+      if (!state.extracted3dViewer) {
+        state.extracted3dViewer = new Extracted3DModelViewer(el.select3dCanvas);
+      }
+      if (state.selectedEntity) {
+        const vol = computeVolumetricOwnership(state.selectedEntity, state.subsurfaceDepthM);
+        state.extracted3dViewer.setModel(state.selectedEntity, vol);
+      }
+    }
+  });
+  el.chkFaaGhost.addEventListener("change", () => {
+    state.extracted3dViewer?.setShowFaaGhost(el.chkFaaGhost.checked);
+  });
+  el.btnExportVolume.addEventListener("click", () => {
+    if (!state.selectedEntity) return;
+    const vol = computeVolumetricOwnership(state.selectedEntity, state.subsurfaceDepthM);
+    downloadBlob("tilbit-volumetric-model.json", JSON.stringify({ entity: state.selectedEntity, volumetricOwnership: vol }, null, 2), "application/json");
+    showToast("Exported Tilbit 3D volumetric model JSON");
+  });
+
+  // Local Folder & Photo Scanner
+  if (el.scannerConsent) el.scannerConsent.textContent = LOCAL_SCANNER_CONSENT_COPY;
+  el.btnScanFolder.addEventListener("click", () => el.scannerModal.classList.remove("hidden"));
+  el.btnScannerClose.addEventListener("click", () => el.scannerModal.classList.add("hidden"));
+  el.btnPickFolder.addEventListener("click", async () => {
+    if (supportsDirectoryPicker()) {
+      try {
+        const dirHandle = await globalThis.showDirectoryPicker({ mode: "read" });
+        await runLocalFolderScan("dir", dirHandle);
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    el.folderFallbackInput.click();
+  });
+  el.folderFallbackInput.addEventListener("change", () => {
+    if (el.folderFallbackInput.files?.length) {
+      runLocalFolderScan("filelist", el.folderFallbackInput.files);
+    }
+    el.folderFallbackInput.value = "";
+  });
+  el.btnScanStop.addEventListener("click", () => state.scanAbortController?.abort());
+  el.btnScanClear.addEventListener("click", () => {
+    state.localHits = [];
+    renderLocalScannerHits();
+    syncMapOverlays();
+    el.scannerStatus.textContent = "Cleared local hits.";
+  });
+
+  // Live Twin (DEMO REPLAY)
+  el.btnLiveTwin.addEventListener("click", () => toggleLiveTwin());
+  el.btnTwinStop.addEventListener("click", () => toggleLiveTwin(false));
+
+  // Machines panel copy buttons
+  el.btnCopyCurl?.addEventListener("click", () => copyText(el.machineCurl.textContent, "Copied Worker curl call"));
+  el.btnCopyMcpCall?.addEventListener("click", () => copyText(el.machineMcpCall.textContent, "Copied MCP tool call JSON"));
+  el.btnCopyEnvelope?.addEventListener("click", () => copyText(el.machineJson.textContent, "Copied tilbit.envelope/v1 JSON"));
+
   // Copy & Share
   el.btnCopyMorton.addEventListener("click", () => {
     if (state.pinA.addr) copyText(state.pinA.addr.morton114, "Copied 114-bit Morton address");
@@ -1222,14 +1725,7 @@ function wireEvents() {
     copyText(el.mcpUrl.textContent.trim(), "Copied Remote MCP endpoint");
   });
   el.btnShareLink.addEventListener("click", () => {
-    const hash = encodeShareHash({
-      lat: state.pinA.lat,
-      lon: state.pinA.lon,
-      agl: state.pinA.aglM,
-      pitch: state.map ? state.map.getPitch() : 58,
-      bearing: state.map ? state.map.getBearing() : -16,
-      zoom: state.map ? state.map.getZoom() : 6.7,
-    });
+    const hash = buildCurrentShareHash();
     const url = window.location.origin + window.location.pathname + hash;
     try {
       window.history.replaceState(null, "", hash);
@@ -1298,8 +1794,15 @@ function boot() {
   const startName = shared ? "Shared 3D Address" : WORLD_PACIFIC_XRAY.focusPin.name;
 
   if (shared) {
-    state.activeWorld = null;
+    state.activeWorld = shared.world || null;
+    state.activeDemo = shared.demo || null;
+    state.depthSlice = shared.slice || "all";
+    state.subsurfaceDepthM = shared.subdepth || 30;
     syncActiveSwitcherButtons();
+    for (const p of el.slicePills) p.classList.toggle("active", p.dataset.slice === state.depthSlice);
+    if (shared.tab === "machine") el.tabMachine.click();
+    if (shared.select) setTimeout(() => toggleSelectMode(true), 400);
+    if (shared.twin) setTimeout(() => toggleLiveTwin(true), 500);
   }
 
   try {
@@ -1325,8 +1828,52 @@ function boot() {
       syncMapOverlays();
     });
 
+    map.on("mousemove", (e) => {
+      if (!state.selectMode || !state.mapReady) return;
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: ["tilbit-parcels-extrusion", "tilbit-parcels-fill", "tilbit-local-hits-circles", "tilbit-twin-fill", "tilbit-pin-circles"],
+      });
+      if (!hits.length) {
+        el.hoverBadge.classList.add("hidden");
+        map.getSource("tilbit-parcels-hover")?.setData({ type: "FeatureCollection", features: [] });
+        return;
+      }
+      const top = hits[0];
+      const props = top.properties || {};
+      el.hoverBadge.textContent = (props.name || "Tilbit Feature") + (props.morton114 ? " · " + String(props.morton114).slice(0, 14) + "…" : "");
+      el.hoverBadge.style.left = Math.min(window.innerWidth - 290, e.originalEvent.clientX + 14) + "px";
+      el.hoverBadge.style.top = Math.max(10, e.originalEvent.clientY - 32) + "px";
+      el.hoverBadge.classList.remove("hidden");
+      if (top.geometry?.type === "Polygon" || top.geometry?.type === "MultiPolygon") {
+        map.getSource("tilbit-parcels-hover")?.setData({ type: "FeatureCollection", features: [{ type: "Feature", geometry: top.geometry, properties: {} }] });
+      }
+    });
+
     map.on("click", (e) => {
       const { lng, lat } = e.lngLat;
+      if (state.selectMode && state.mapReady) {
+        const hits = map.queryRenderedFeatures(e.point, {
+          layers: ["tilbit-parcels-extrusion", "tilbit-parcels-fill", "tilbit-local-hits-circles", "tilbit-twin-fill"],
+        });
+        const entity = hits.length ? findEntityById(hits[0].properties?.entityId) : null;
+        if (entity) {
+          openSelectionInspector(entity);
+          return;
+        }
+        const fallbackAddr = buildTilbitAddress(lng, lat, state.pinA.groundM, 0);
+        openSelectionInspector({
+          id: "spot-" + fallbackAddr.morton114.slice(0, 12),
+          kind: "footprint_fallback",
+          name: "Selected 3D Footprint (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ")",
+          lon: lng,
+          lat,
+          groundM: state.pinA.groundM,
+          structureHeightM: Math.max(12, Math.max(0, state.pinA.aglM)),
+          morton114: fallbackAddr.morton114,
+          sourceLabel: state.parcelSourceLabel + " (no parcel polygon at click — using 20m×20m footprint)",
+        });
+        return;
+      }
       if (state.compareMode) {
         placePinB(lng, lat, { name: "Compare Pin B", aglM: 0 });
         showToast("Updated Compare Pin B — see True 3D vs 2D distance");
@@ -1337,6 +1884,7 @@ function boot() {
         updateNudge();
       }
       placePinA(lng, lat, { name: "Drilled 3D Core Spot", aglM: state.pinA.aglM });
+      scheduleShareUrlSync();
     });
 
     state.map = map;

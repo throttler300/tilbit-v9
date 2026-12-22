@@ -42,6 +42,14 @@
         <input id="file-input" type="file" accept=".geojson,.json,.csv,.tsv,.gpx,.kml" hidden />
       </label>
 
+      <button type="button" id="btn-select-mode" class="hud-btn secondary-btn" aria-pressed="false" title="Toggle Selection Mode: hover & click parcels/features for Split View & 3D Extraction">
+        Select
+      </button>
+
+      <button type="button" id="btn-scan-folder" class="hud-btn secondary-btn" title="Scan a local folder for GeoJSON, KML, GPX, CSV & geotagged JPEG photos (100% in-browser)">
+        Scan Folder
+      </button>
+
       <button type="button" id="btn-basemap" class="hud-btn secondary-btn" title="Switch satellite, hybrid, or street basemap">
         Sat
       </button>
@@ -56,6 +64,7 @@
       <button type="button" class="demo-pill" data-demo="canyon_lift">Canyon Lift</button>
       <button type="button" class="demo-pill" data-demo="drone_field">Drone Field</button>
       <button type="button" id="btn-compare" class="demo-pill compare-pill" aria-pressed="false">Compare 2nd Pin</button>
+      <button type="button" id="btn-live-twin" class="demo-pill twin-pill" aria-pressed="false" title="Simulated capture stream with freshness fade (DEMO REPLAY)">Live Twin (DEMO)</button>
     </nav>
 
     <!-- Depth / X-Ray Slice Toggle Strip -->
@@ -202,22 +211,116 @@
       <!-- WHAT MACHINES SEE VIEW -->
       <div id="pane-machine" class="pane hidden">
         <div class="machine-intro">
-          Autonomous agents, drones &amp; GIS pipelines consume this exact deterministic <code>tilbit.envelope/v1</code> payload with zero human translation.
+          Autonomous agents, drones &amp; GIS pipelines consume this exact deterministic <code>tilbit.envelope/v1</code> payload and equivalent API/MCP calls with zero human translation.
         </div>
         <div class="mcp-row">
-          <span class="mcp-label">Remote MCP (HTTP):</span>
+          <span class="mcp-label">Remote MCP:</span>
           <code id="mcp-url" class="mcp-code">https://tilbit-v9-query.bfurrow26.workers.dev/mcp</code>
           <button type="button" id="btn-copy-mcp" class="mini-copy">Copy</button>
         </div>
-        <pre id="machine-json" class="machine-json"></pre>
+        <div class="machine-block">
+          <div class="machine-block-head">
+            <span>Equivalent Worker API Call (curl)</span>
+            <button type="button" id="btn-copy-curl" class="mini-copy">Copy curl</button>
+          </div>
+          <pre id="machine-curl" class="machine-json compact"></pre>
+        </div>
+        <div class="machine-block">
+          <div class="machine-block-head">
+            <span>Equivalent MCP Tool Call (POST /mcp)</span>
+            <button type="button" id="btn-copy-mcp-call" class="mini-copy">Copy MCP</button>
+          </div>
+          <pre id="machine-mcp-call" class="machine-json compact"></pre>
+        </div>
+        <div class="machine-block">
+          <div class="machine-block-head">
+            <span>Deterministic Envelope (tilbit.envelope/v1)</span>
+            <button type="button" id="btn-copy-envelope" class="mini-copy">Copy JSON</button>
+          </div>
+          <pre id="machine-json" class="machine-json"></pre>
+        </div>
         <div class="machine-links">
+          <a href="./llms.txt" target="_blank" rel="noopener noreferrer">./llms.txt</a>
+          <a href="./openapi.json" target="_blank" rel="noopener noreferrer">./openapi.json</a>
           <a href="https://tilbit-v9-query.bfurrow26.workers.dev/.well-known/tilbit.json" target="_blank" rel="noopener noreferrer">/.well-known/tilbit.json</a>
-          <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json" target="_blank" rel="noopener noreferrer">/openapi.json</a>
+          <a href="https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json" target="_blank" rel="noopener noreferrer">Worker /openapi.json</a>
           <a href="https://tilbit-v9-query.bfurrow26.workers.dev/mcp" target="_blank" rel="noopener noreferrer">/mcp</a>
         </div>
       </div>
     </div>
   </section>
+
+  <!-- Floating Hover Badge (Selection Mode) -->
+  <div id="hover-badge" class="hover-badge hidden" aria-hidden="true"></div>
+
+  <!-- Floating Live Twin DEMO Banner -->
+  <div id="twin-banner" class="twin-banner hidden" role="status" aria-live="polite">
+    <span class="twin-dot" aria-hidden="true"></span>
+    <span id="twin-banner-text">DEMO REPLAY — Simulated Capture Stream (No live robot feed connected)</span>
+    <button type="button" id="btn-twin-stop" class="mini-btn">Stop</button>
+  </div>
+
+  <!-- Local Data Discovery Modal (100% In-Browser, Zero Upload) -->
+  <div id="scanner-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+    <div class="modal-card scanner-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="scanner-title" class="modal-title">Local Folder &amp; Photo Scanner</h2>
+          <div class="privacy-badge">100% In-Browser · Zero Network Upload</div>
+        </div>
+        <button type="button" id="btn-scanner-close" class="mini-btn" aria-label="Close scanner">Close</button>
+      </div>
+      <p id="scanner-consent" class="scanner-consent">You probably already have location files or geotagged photos on this device. Pick a folder and your browser reads them right here. Nothing is uploaded or stored.</p>
+      <div class="scanner-actions">
+        <button type="button" id="btn-pick-folder" class="action-btn primary">Pick Local Folder…</button>
+        <input id="folder-fallback-input" type="file" webkitdirectory multiple hidden />
+        <button type="button" id="btn-scan-stop" class="action-btn hidden">Stop Scan</button>
+        <button type="button" id="btn-scan-clear" class="action-btn">Clear Hits</button>
+      </div>
+      <div id="scanner-status" class="scanner-status">Supports .geojson, .json, .kml, .gpx, .csv/.tsv with lat/lon, and EXIF GPS+altitude in .jpg/.jpeg</div>
+      <div id="scanner-hits" class="scanner-hits" role="list" aria-label="Locally discovered Tilbit locations"></div>
+    </div>
+  </div>
+
+  <!-- Selection Split-View & Volumetric 3D Model Extractor Modal -->
+  <div id="select-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="select-title">
+    <div class="modal-card select-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="select-title" class="modal-title">Selected Tilbit Volume</h2>
+          <div id="select-source-badge" class="select-source-badge">Source: Loading…</div>
+        </div>
+        <div class="sub-actions">
+          <button type="button" id="btn-extract-3d" class="mini-btn accent">Extract 3D Model</button>
+          <button type="button" id="btn-export-volume" class="mini-btn">Export JSON</button>
+          <button type="button" id="btn-select-close" class="mini-btn">Close</button>
+        </div>
+      </div>
+      <div id="select-meta-row" class="select-meta-row"></div>
+      <div class="split-view-grid">
+        <div class="split-pane">
+          <canvas id="select-plan-canvas" class="split-canvas" aria-label="Plan horizontal view"></canvas>
+        </div>
+        <div class="split-pane">
+          <canvas id="select-depth-canvas" class="split-canvas" aria-label="Depth core cross-section"></canvas>
+        </div>
+      </div>
+      <div class="vol-controls">
+        <label class="vol-slider-label" for="subsurface-depth-slider">
+          Subsurface Ownership Depth: <strong id="subsurface-depth-val">-30 m</strong> (Surface + Gravity-Held Structure + Subsurface · <em>FAA Airspace Excluded</em>)
+        </label>
+        <input id="subsurface-depth-slider" class="agl-slider" type="range" min="5" max="200" step="5" value="30" />
+      </div>
+      <div id="vol-metrics" class="metric-grid"></div>
+      <div id="extract-3d-wrap" class="extract-3d-wrap hidden">
+        <div class="extract-head">
+          <span class="sub-title">Standalone 3D Tilbit Object (Drag to Spin · Scroll to Zoom)</span>
+          <label class="faa-toggle"><input id="chk-faa-ghost" type="checkbox" checked /> Show FAA Airspace Exclusion Cap</label>
+        </div>
+        <canvas id="select-3d-canvas" class="extract-3d-canvas" aria-label="Extracted 3D volumetric model"></canvas>
+      </div>
+    </div>
+  </div>
 
   <!-- Drag & Drop Overlay -->
   <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
