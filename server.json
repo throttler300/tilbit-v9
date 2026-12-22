@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.throttler300/tilbit-v9",
   "title": "Tilbit v9",
-  "description": "3D spatial truth (ITRF2020/ECEF) for AI agents: public layers, encrypted storage, revocable slices.",
+  "description": "Tilbit v0.2.0 — 3D spatial truth (ITRF2020/ECEF) for AI agents & apps: /point, /area GeoJSON, encrypted storage, portable slices, <5s off-host revocation.",
   "repository": {
     "url": "https://github.com/throttler300/tilbit-v9",
     "source": "github"
   },
-  "version": "0.1.3",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.1.3/tilbit-v9-mcp.mcpb",
-      "version": "0.1.3",
+      "identifier": "https://github.com/throttler300/tilbit-v9/releases/download/v0.2.0/tilbit-v9-mcp.mcpb",
+      "version": "0.2.0",
       "fileSha256": "9050169642e20ac9b059a45510a34c41b7deed21efad900c795a01b7b2f92f82",
       "transport": {
         "type": "stdio"

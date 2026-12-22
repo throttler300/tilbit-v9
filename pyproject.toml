@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tilbit-v9"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tilbit v9 MCP server + Python SDK for accurate 3D spatial truth (ITRF2020/ECEF)"
 readme = "README.md"
 requires-python = ">=3.12"

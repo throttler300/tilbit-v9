@@ -1,4 +1,19 @@
-## Start here: get a public result now
+## Start here: get a public result now (v0.2.0)
+
+No install, no auth, plain HTTP GET (CORS `*`, `application/geo+json`, OpenAPI 3.1, `/llms.txt`). Core contract: [`CORE_CONTRACT.md`](CORE_CONTRACT.md).
+
+```bash
+# Universal point lookup (elevation m/ft, FEMA flood, USDA soil, open layers + summary)
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/point?lat=47.54&lon=-122.34&radius_m=1500"
+
+# Drop-in RFC 7946 GeoJSON for Mapbox, Leaflet, QGIS, and AI agents
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/area?bbox=-122.40,47.50,-122.30,47.58&layers=populated_places,airports&format=geojson"
+
+# Self-discovery for AI agents & tools
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/openapi.json"
+curl "https://tilbit-v9-query.bfurrow26.workers.dev/llms.txt"
+```
+
 
 No install, plain HTTP GET. The query endpoint returns JSON for any area up to 0.25 degrees on a side:
 
