@@ -1,0 +1,214 @@
+{
+  "version": "v1",
+  "approved": "Matt Rottler, 2026-12-22 3:59 PM CT (pre-approval, \"Create the plan, execute the build\")",
+  "locked_at_ct": "2026-12-22T16:17:00-06:00",
+  "ceiling_capability_count": 32,
+  "component_count": 13,
+  "verb_count": 17,
+  "v1_end_state": "FREE PUBLIC LAUNCH (CHARGES_ENABLED=false until moat confirmed)",
+  "binding_guardrails": {
+    "charges_enabled": false,
+    "max_spend_usd": 0,
+    "individual_outreach_requires_matt": true,
+    "third_party_code_sharing": false
+  },
+  "locked_files": {
+    "CEILING_AND_ARCHITECTURE.md": "48bfc9fd9b738f7ba5750d69759cf0cad44357faf5123b5842c3137a6ab74bef",
+    "STAGE_PLAN.md": "0ab5e3c12688c030901e04838faae6237ccd9a3552b675d820f533eebe0c5de9"
+  },
+  "stages": {
+    "stage-0": {
+      "name": "Deviation Rail & Lock Bootstrap",
+      "allowlist": [
+        "PLAN.lock",
+        "STAGE.current",
+        "PARKING_LOT.md",
+        "CEILING_AND_ARCHITECTURE.md",
+        "STAGE_PLAN.md",
+        "scripts/rail_check.py",
+        ".github/workflows/rail-check.yml",
+        "tests/test_rail_check.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/rail_check.py --verify-lock"
+      ]
+    },
+    "stage-1": {
+      "name": "Future-Proof N-D Address Kernel, Axis & Frame Registry v1 + Step Into Your Photo Reference Lens",
+      "capabilities": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C18",
+        "C25",
+        "C31",
+        "C32"
+      ],
+      "allowlist": [
+        "contract/**",
+        "CORE_CONTRACT.md",
+        "src/tilbit_v9/tier1/**",
+        "src/tilbit_v9/frames.py",
+        "scripts/sync_contract.py",
+        "workers/tilbit-v9-query/src/frames.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "workers/tilbit-v9-query/src/constants.js",
+        "workers/tilbit-v9-query/src/discovery.js",
+        "workers/tilbit-v9-query/src/mesh.js",
+        "workers/tilbit-v9-query/test/**",
+        "docs/index.html",
+        "docs/styles.css",
+        "docs/app.js",
+        "docs/tilbit_math.js",
+        "docs/local_scanner.js",
+        "docs/photo_pose.js",
+        "docs/selection_engine.js",
+        "docs/live_twin.js",
+        "docs/openapi.json",
+        "docs/llms.txt",
+        "tests/test_contract_and_parity.py",
+        "tests/test_frames_v1.py",
+        "tests/test_viewer_docs.py"
+      ],
+      "done_proofs": [
+        "python3 scripts/sync_contract.py --check",
+        "pytest -q tests/test_contract_and_parity.py tests/test_frames_v1.py tests/test_viewer_docs.py",
+        "node --test workers/tilbit-v9-query/test/parity.test.mjs"
+      ]
+    },
+    "stage-2": {
+      "name": "Cross-Frame Link Graph & Scenario Branches (Fork / Diff / Merge)",
+      "capabilities": [
+        "C5",
+        "C13",
+        "C14",
+        "C19",
+        "C32"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/links.js",
+        "workers/tilbit-v9-query/src/branches.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "workers/tilbit-v9-query/src/mesh.js",
+        "workers/tilbit-v9-query/wrangler.toml",
+        "src/tilbit_v9/links.py",
+        "src/tilbit_v9/branches.py",
+        "docs/app.js",
+        "docs/index.html",
+        "docs/styles.css",
+        "tests/test_links_and_branches_v1.py",
+        "contract/**"
+      ]
+    },
+    "stage-3": {
+      "name": "Universal 2D<->3D<->N-D Deterministic Converter & Open-Standards Bridge",
+      "capabilities": [
+        "C6",
+        "C7",
+        "C28"
+      ],
+      "allowlist": [
+        "src/tilbit_v9/converters/**",
+        "workers/tilbit-v9-query/src/envelope.js",
+        "workers/tilbit-v9-query/src/converters/**",
+        "workers/tilbit-v9-query/src/router.js",
+        "contract/golden_conversions/**",
+        "tests/test_converters_v1.py"
+      ]
+    },
+    "stage-4": {
+      "name": "Live Sync, Watch/Alerts, Positioning Service (VPS), 4D History & Trust-Weighted Fusion",
+      "capabilities": [
+        "C8",
+        "C9",
+        "C10",
+        "C15",
+        "C27",
+        "C31"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/observe.js",
+        "workers/tilbit-v9-query/src/fusion.js",
+        "workers/tilbit-v9-query/src/vps.js",
+        "workers/tilbit-v9-query/src/watch.js",
+        "workers/tilbit-v9-query/src/merkle.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "src/tilbit_v9/observe.py",
+        "src/tilbit_v9/ros2_bridge.py",
+        "docs/live_twin.js",
+        "docs/photo_pose.js",
+        "docs/app.js",
+        "docs/index.html",
+        "tests/test_observe_fusion_v1.py"
+      ]
+    },
+    "stage-5": {
+      "name": "Volumetric Rights, Anti-Stalking Enforcement, Forget/Revocation & Security Hardening",
+      "capabilities": [
+        "C11",
+        "C12",
+        "C20",
+        "C31"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/claims.js",
+        "workers/tilbit-v9-query/src/revocation_witness.js",
+        "workers/tilbit-v9-query/src/security.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "src/tilbit_v9/tier1/crypto.py",
+        "src/tilbit_v9/claims.py",
+        "tests/test_volumetric_rights_v1.py"
+      ]
+    },
+    "stage-6": {
+      "name": "Deterministic NL Spatial Compiler (/ask), Full Agent MCP/A2A Surface & Free-Tier Metering",
+      "capabilities": [
+        "C16",
+        "C17",
+        "C21",
+        "C29",
+        "C30"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/ask.js",
+        "workers/tilbit-v9-query/src/mesh.js",
+        "workers/tilbit-v9-query/src/metering.js",
+        "workers/tilbit-v9-query/src/discovery.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "docs/app.js",
+        "docs/index.html",
+        "docs/openapi.json",
+        "docs/llms.txt",
+        "server.json",
+        "tests/test_ask_and_mcp_v1.py"
+      ]
+    },
+    "stage-7": {
+      "name": "Simulation Engine (Plug-In Host), Reference Navigation Plug-In, Offline PWA & Free Public Launch Readiness",
+      "capabilities": [
+        "C22",
+        "C23",
+        "C24",
+        "C26"
+      ],
+      "allowlist": [
+        "workers/tilbit-v9-query/src/simulate.js",
+        "workers/tilbit-v9-query/src/plugins.js",
+        "workers/tilbit-v9-query/src/router.js",
+        "src/tilbit_v9/plugin_sdk/**",
+        "plugins/nav_reference/**",
+        "docs/sw.js",
+        "docs/manifest.webmanifest",
+        "docs/app.js",
+        "docs/index.html",
+        "tests/test_simulate_and_plugins_v1.py"
+      ]
+    },
+    "stage-8": {
+      "name": "MATT-GATED Commercialization, Billing Switch & Outreach (Post-Moat Confirmation)",
+      "matt_gated": true,
+      "allowlist": []
+    }
+  }
+}
