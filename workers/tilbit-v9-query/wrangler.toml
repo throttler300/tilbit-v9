@@ -4,14 +4,16 @@ compatibility_date = "2025-12-01"
 account_id = "e6d30ceeb2554ddc0753718579833ebe"
 workers_dev = true
 
+[vars]
+CHARGES_ENABLED = "false"
+
 [assets]
 directory = "./assets"
 binding = "ASSETS"
 run_worker_first = true
 
-# Revocation witness (PREPARED, NOT DEPLOYED). Durable, strongly consistent state for portable-share
-# revocation, outside the reach of anyone holding the published files. Deploying this is a production
-# change and is not done here.
+# Revocation witness (deployed v0.2.0). Durable, strongly consistent state for portable-share
+# revocation, outside the reach of anyone holding the published files.
 [[durable_objects.bindings]]
 name = "REVOCATION_WITNESS"
 class_name = "RevocationWitness"
