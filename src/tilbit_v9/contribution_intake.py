@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -239,15 +240,45 @@ def store_accepted_contribution(
         normalized = json.loads(norm_path.read_text())
     else:
         normalized = normalize_submission_to_itrf2020(submission_id, intake_root=root)
+    # Canonical ECEF + source deduplication against prior stored contributions
+    existing_hashes: set[str] = set()
+    for prior_path in sorted(root.glob("*/contributions.json")):
+        if prior_path.parent.name == submission_id:
+            continue
+        try:
+            prior_doc = json.loads(prior_path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        for prec in prior_doc.get("records", []):
+            h = prec.get("dedup_hash")
+            if h:
+                existing_hashes.add(str(h))
+            elif all(isinstance(prec.get(k), (int, float)) for k in ("x_ecef_m", "y_ecef_m", "z_ecef_m")):
+                raw_k = f"{round(float(prec['x_ecef_m']), 3)}|{round(float(prec['y_ecef_m']), 3)}|{round(float(prec['z_ecef_m']), 3)}|{prec.get('source', '')}"
+                existing_hashes.add(hashlib.sha256(raw_k.encode("utf-8")).hexdigest())
+
     stored = []
+    new_count = 0
+    dup_count = 0
+    seen_in_submission: set[str] = set()
     for rec in normalized["records"]:
         item = dict(rec)
+        raw_k = f"{round(float(rec['x_ecef_m']), 3)}|{round(float(rec['y_ecef_m']), 3)}|{round(float(rec['z_ecef_m']), 3)}|{record['source']}"
+        dhash = hashlib.sha256(raw_k.encode("utf-8")).hexdigest()
+        is_dup = (dhash in existing_hashes) or (dhash in seen_in_submission)
+        seen_in_submission.add(dhash)
+        if is_dup:
+            dup_count += 1
+        else:
+            new_count += 1
         item.update({
             "visibility": "pub",
             "vis": "pub",
             "contributor_id": contributor_id,
             "source": record["source"],
             "license": record["license"],
+            "dedup_hash": dhash,
+            "is_duplicate": is_dup,
         })
         stored.append(item)
     out = {
@@ -258,6 +289,8 @@ def store_accepted_contribution(
         "license": record["license"],
         "crs": "ITRF2020",
         "record_count": len(stored),
+        "new_record_count": new_count,
+        "duplicate_record_count": dup_count,
         "records": stored,
     }
     (dest_dir / "contributions.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
@@ -350,16 +383,28 @@ def credit_contribution(
     ledger.ensure_account(conn, account_id=account_id)
     before = ledger.get_status(conn, account_id=account_id)
     verified = contribution_is_verified(submission_id, intake_root=intake_root)
+    credited_bytes = 0
+    duplicate_only = False
     if verified:
         root = Path(intake_root) if intake_root is not None else default_intake_root()
         sub = json.loads((root / submission_id / "submission.json").read_text())
-        size = Path(sub["stored_file"]).stat().st_size
-        after = ledger.record_verified_contribution(conn, account_id=account_id, verified_bytes=max(size, 1))
+        stored_doc = json.loads((root / submission_id / "contributions.json").read_text())
+        total_recs = max(int(stored_doc.get("record_count", len(stored_doc.get("records", [])))), 1)
+        new_recs = int(stored_doc.get("new_record_count", total_recs))
+        if new_recs <= 0:
+            duplicate_only = True
+            after = before
+        else:
+            size = Path(sub["stored_file"]).stat().st_size
+            credited_bytes = max((size * new_recs) // total_recs, 1)
+            after = ledger.record_verified_contribution(conn, account_id=account_id, verified_bytes=credited_bytes)
     else:
         after = before
     return {
         "submission_id": submission_id,
         "verified": verified,
+        "duplicate_only": duplicate_only,
+        "credited_bytes": credited_bytes,
         "before": asdict(before),
         "after": asdict(after),
     }
