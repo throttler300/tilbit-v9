@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-PUBLIC = Path(__file__).resolve().parents[1] / "public"
+PUBLIC = Path(__file__).resolve().parents[1] / "workers" / "tilbit-v9-query" / "assets"
 CHICAGO = (-87.92, 41.78, -87.55, 42.00)  # Chicago box that includes Midway and O'Hare
 
 
