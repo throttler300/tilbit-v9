@@ -678,7 +678,7 @@ function initVectorLayers(map) {
       "fill-extrusion-color": ["coalesce", ["get", "color"], "#22d3ee"],
       "fill-extrusion-height": ["coalesce", ["get", "height"], 12],
       "fill-extrusion-base": ["coalesce", ["get", "base"], 0],
-      "fill-extrusion-opacity": ["coalesce", ["get", "opacity"], 0.85],
+      "fill-extrusion-opacity": 0.82,
     },
   });
 
